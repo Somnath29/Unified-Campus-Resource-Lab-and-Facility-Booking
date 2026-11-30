@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -97,9 +97,11 @@ function ResourcesContent() {
   const urlBuilding = searchParams.get('building') || 'ALL';
   const urlMinCapacity = searchParams.get('minCapacity') || '';
   const urlMaxCapacity = searchParams.get('maxCapacity') || '';
-  const urlAmenities = searchParams.get('amenities')
-    ? searchParams.get('amenities')!.split(',').filter(Boolean)
-    : [];
+  const urlAmenitiesRaw = searchParams.get('amenities') || '';
+  const urlAmenities = useMemo(
+    () => (urlAmenitiesRaw ? urlAmenitiesRaw.split(',').filter(Boolean) : []),
+    [urlAmenitiesRaw]
+  );
   const urlDate = searchParams.get('date') || '';
   const urlStart = searchParams.get('start') || '';
   const urlEnd = searchParams.get('end') || '';
