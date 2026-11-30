@@ -68,10 +68,15 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 });
 
 // Start server
-app.listen(PORT, () => {
-  console.log(`🚀 LPU Campus Backend API server running on http://localhost:${PORT}`);
-  // Start background auto-release service
-  startAutoReleaseScheduler(Number(process.env.AUTO_RELEASE_CHECK_INTERVAL_MS) || 30000);
-  // Start background SLA escalation & expiry service
-  startSlaEscalationScheduler(Number(process.env.SLA_CHECK_INTERVAL_MS) || 30000);
-});
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, () => {
+    console.log(`🚀 LPU Campus Backend API server running on http://localhost:${PORT}`);
+    // Start background auto-release service
+    startAutoReleaseScheduler(Number(process.env.AUTO_RELEASE_CHECK_INTERVAL_MS) || 30000);
+    // Start background SLA escalation & expiry service
+    startSlaEscalationScheduler(Number(process.env.SLA_CHECK_INTERVAL_MS) || 30000);
+  });
+}
+
+export { app };
+export default app;
