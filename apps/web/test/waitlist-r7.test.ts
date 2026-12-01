@@ -1238,15 +1238,13 @@ async function runAdditionalTests() {
     // Clean up policyUser's test no-shows
     await prisma.booking.deleteMany({ where: { userId: policyUser.id } });
 
-    // 23.2 Non-restricted user with valid quota succeeds
-    const start23 = new Date(`${testDate23}T14:00:00+05:30`);
-    const end23 = new Date(`${testDate23}T15:00:00+05:30`);
+    // 23.2 Non-restricted user with valid quota succeeds on the same verified free slot
     const validEntry = await prisma.waitlistEntry.create({
       data: {
         userId: studentA.id,
         resourceId: autoResource.id,
-        startTime: start23,
-        endTime: end23,
+        startTime: start,
+        endTime: end,
         priority: 10,
         status: WaitlistStatus.OFFERED,
         offeredAt: new Date(),

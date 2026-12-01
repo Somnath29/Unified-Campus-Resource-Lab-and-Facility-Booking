@@ -123,8 +123,16 @@ async function setup() {
 async function runR4Tests() {
   await setup();
 
-  // Pick targetDate 5 days out (Wednesday, free of timetable classes and within 14-day advance booking window)
-  const targetDate = addDaysKolkata(getCurrentKolkataDateString(), 5);
+  // Dynamically pick the next Wednesday (dayOfWeek === 3, free of timetable classes and within 14-day advance window)
+  const todayStr = getCurrentKolkataDateString();
+  let targetDate = addDaysKolkata(todayStr, 2);
+  for (let i = 2; i <= 10; i++) {
+    const cand = addDaysKolkata(todayStr, i);
+    if (kolkataToUtc(cand, '12:00').getUTCDay() === 3) {
+      targetDate = cand;
+      break;
+    }
+  }
   const startUtcShort = kolkataToUtc(targetDate, '10:00');
   const endUtcShort = kolkataToUtc(targetDate, '11:00'); // 1 hour -> qualifies for auto-approval
 

@@ -123,18 +123,80 @@ The platform implements four distinct roles with role-based access control (RBAC
 
 ### Starting the Applications
 
-- **Start all applications concurrently**:
-  ```bash
-  npm run dev
-  ```
-  - **Main Web Application & API**: [http://localhost:3000](http://localhost:3000)
-  - **Admin Analytics Dashboard**: [http://localhost:5173](http://localhost:5173)
+Open two terminals from the repository root:
 
-- Or start them individually:
-  ```bash
-  # Next.js Web App & API (Port 3000)
-  npm run dev:web
+```bash
+# Terminal 1: Next.js Web App & API (Port 3000)
+npm run dev -w apps/web
 
-  # Admin Vite React App (Port 5173)
-  npm run dev:admin
-  ```
+# Terminal 2: Admin Vite React App (Port 5174)
+npm run dev -w apps/admin
+```
+
+- **Main Web Application & API**: `http://localhost:3000`
+- **Admin Analytics Dashboard**: `http://localhost:5174`
+
+---
+
+## 5. Environment Configuration
+
+Copy the example templates and never commit `.env` files to Git:
+
+- **Web & API (`apps/web/.env.example`)**:
+  - `DATABASE_URL` — Pooled PostgreSQL connection string for runtime queries (add `?sslmode=require&pgbouncer=true&connection_limit=20` on Neon/pgBouncer).
+  - `DIRECT_URL` — Direct non-pooled PostgreSQL connection string for `npx prisma migrate deploy`.
+  - `JWT_SECRET`, `CHECKIN_TOKEN_SECRET`, `RESOURCE_SECRET_ENCRYPTION_KEY` (64 hex chars), `CRON_SECRET` — generate each with `openssl rand -hex 32`.
+  - `ALLOWED_ORIGINS` — Comma-separated explicit origins (never `*` in production).
+  - `APP_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_ADMIN_URL`, `CROSS_SITE_COOKIES`.
+  - `ENABLE_DEMO_LOGIN="false"`, `NEXT_PUBLIC_ENABLE_DEMO_LOGIN="false"` in production.
+  - `ADMIN_EMAIL`, `ADMIN_INITIAL_PASSWORD` (required for `npm run db:seed:prod`).
+  - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` (required for production email delivery; without SMTP in production, emails fail gracefully with an admin warning).
+- **Admin Portal (`apps/admin/.env.example`)**:
+  - `VITE_API_BASE_URL` — Full URL to deployed Next.js API (e.g. `https://<your-web-domain>/api`).
+  - `VITE_WEB_URL` — Full URL to deployed Next.js Requester Portal.
+  - `VITE_ENABLE_DEMO_LOGIN="false"` in production.
+
+---
+
+## 6. Hosted PostgreSQL & Prisma Production Migrations
+
+1. Provision a hosted PostgreSQL database (recommended: **Neon PostgreSQL** or **Prisma Postgres**).
+2. Obtain both the **pooled** connection string (`DATABASE_URL`) and the **direct** connection string (`DIRECT_URL`).
+3. Apply production migrations and seed the initial administrator safely (never run `migrate dev` or `db seed` dev scripts in production):
+   ```bash
+   npx prisma generate --schema=apps/web/prisma/schema.prisma
+   npx prisma migrate deploy --schema=apps/web/prisma/schema.prisma
+   npm run db:seed:prod
+   ```
+
+---
+
+## 7. Vercel Deployment (Two Applications)
+
+Deploy two Vercel projects from the same GitHub repository:
+
+### Project 1: Main Web & API (`apps/web`)
+- **Root Directory:** `apps/web`
+- **Framework Preset:** `Next.js`
+- **Install Command (from repo root or workspace):** `cd ../.. && npm ci`
+- **Build Command:** `npm run build` (runs `prisma generate && next build`, with `transpilePackages: ['@lpu/shared']` in `next.config.js`)
+- **Cron Schedule (`apps/web/vercel.json`):** `GET /api/cron/auto-release` every 5 minutes (`*/5 * * * *`), authenticated via `Authorization: Bearer <CRON_SECRET>`.
+
+### Project 2: Admin Portal (`apps/admin`)
+- **Root Directory:** `apps/admin`
+- **Framework Preset:** `Vite`
+- **Install Command:** `cd ../.. && npm ci`
+- **Build Command:** `cd ../.. && npm run build -w packages/shared && npm run build -w apps/admin`
+- **Output Directory:** `dist`
+- **SPA Routing (`apps/admin/vercel.json`):** Rewrites `/(.*)` to `/index.html`.
+- **Cross-Origin Auth:** Set `ALLOWED_ORIGINS` on `apps/web` to include both the web and admin production URLs, and set `CROSS_SITE_COOKIES="true"` if deploying on separate domains (`admin` also sends `Authorization: Bearer` tokens).
+
+---
+
+## 8. Production Smoke Tests & Automated QA
+
+After deploying both Vercel projects:
+1. Verify `GET https://<web-domain>/api/health` returns `200` with `{ "status": "online", "database": "connected" }`.
+2. Verify `GET https://<web-domain>/api/cron/auto-release` without `Authorization: Bearer <CRON_SECRET>` returns `401`.
+3. Sign in as the seeded administrator (`ADMIN_EMAIL`) on both the Requester and Admin portals, create a resource, create/cancel/check-in a booking, and confirm persistence across page reloads.
+4. See [docs/QA.md](docs/QA.md) for the complete R1–R10 backend, concurrency, security, Playwright E2E, and `axe-core` verification procedures.
