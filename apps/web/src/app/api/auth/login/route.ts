@@ -45,10 +45,11 @@ export const POST = withErrorHandling(async (request: Request) => {
   });
 
   // Set httpOnly cookie
+  const crossSite = process.env.CROSS_SITE_COOKIES === 'true';
   cookies().set('token', token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    sameSite: crossSite ? 'none' : 'lax',
     path: '/',
     maxAge: 7 * 24 * 60 * 60,
   });

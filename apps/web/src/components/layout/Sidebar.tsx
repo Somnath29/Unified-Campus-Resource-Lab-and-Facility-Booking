@@ -160,26 +160,29 @@ export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount = 
           })}
 
           {/* Standalone Admin Portal Button */}
-          <a
-            href="http://localhost:5174"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm text-[#F58220] bg-[#F58220]/10 hover:bg-[#F58220]/20 border border-[#F58220]/20 transition-all mt-3"
-          >
-            <div className="flex items-center gap-3">
-              <BarChart3 className="w-4 h-4 text-[#F58220]" />
-              <span>Admin Analytics App</span>
-            </div>
-            <span className="text-[10px] bg-[#C2410C] text-white font-bold px-1.5 py-0.5 rounded uppercase">
-              Vite
-            </span>
-          </a>
+          {(process.env.NEXT_PUBLIC_ADMIN_URL || process.env.NODE_ENV !== 'production') && (
+            <a
+              href={process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:5174'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm text-[#F58220] bg-[#F58220]/10 hover:bg-[#F58220]/20 border border-[#F58220]/20 transition-all mt-3"
+            >
+              <div className="flex items-center gap-3">
+                <BarChart3 className="w-4 h-4 text-[#F58220]" />
+                <span>Admin Analytics App</span>
+              </div>
+              <span className="text-[10px] bg-[#C2410C] text-white font-bold px-1.5 py-0.5 rounded uppercase">
+                Vite
+              </span>
+            </a>
+          )}
         </nav>
       </div>
 
       {/* Bottom Section: Role Switcher & User Card */}
       <div className="p-3 border-t border-[#232734] space-y-3">
-        {/* Fast Role Switcher */}
+        {/* Fast Role Switcher (Development / Controlled Demo Only) */}
+        {(process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === 'true') && (
         <div className="bg-[#1D212C] p-2 rounded-xl border border-[#2B3040]">
           <div className="text-[10px] font-bold tracking-wider text-gray-400 uppercase mb-1.5 px-1 flex items-center justify-between">
             <span>Quick Role Switch</span>
@@ -228,6 +231,7 @@ export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount = 
             </button>
           </div>
         </div>
+        )}
 
         {/* User Profile Card */}
         <div className="flex items-center justify-between p-2 rounded-xl bg-[#1D212C] border border-[#2B3040]">

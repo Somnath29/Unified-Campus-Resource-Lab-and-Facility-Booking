@@ -88,17 +88,19 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
             })}
 
             {/* Link back to Main Student/Faculty App */}
-            <a
-              href="http://localhost:3000"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-xs text-[#1976B9] bg-blue-900/20 border border-blue-500/20 hover:bg-blue-900/30 transition mt-4"
-            >
-              <div className="flex items-center gap-2">
-                <span>Open Student App</span>
-              </div>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+            {(import.meta.env.VITE_WEB_URL || !import.meta.env.PROD) && (
+              <a
+                href={import.meta.env.VITE_WEB_URL || 'http://localhost:3000'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-xs text-[#1976B9] bg-blue-900/20 border border-blue-500/20 hover:bg-blue-900/30 transition mt-4"
+              >
+                <div className="flex items-center gap-2">
+                  <span>Open Student App</span>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
           </nav>
         </div>
 
@@ -144,13 +146,15 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3">
-            <a
-              href="http://localhost:3000"
-              className="text-xs font-bold text-[#F58220] hover:underline flex items-center gap-1"
-            >
-              <span>Switch to Next.js App (:3000)</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
+            {(import.meta.env.VITE_WEB_URL || !import.meta.env.PROD) && (
+              <a
+                href={import.meta.env.VITE_WEB_URL || 'http://localhost:3000'}
+                className="text-xs font-bold text-[#F58220] hover:underline flex items-center gap-1"
+              >
+                <span>Open Requester Portal</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
           </div>
         </header>
 

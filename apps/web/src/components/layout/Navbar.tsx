@@ -151,15 +151,17 @@ export function Navbar() {
         )}
 
         {/* Admin App Quick Link */}
-        <a
-          href="http://localhost:5174"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hidden md:flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-200 transition"
-        >
-          <span>Admin App</span>
-          <ExternalLink className="w-3.5 h-3.5" />
-        </a>
+        {(process.env.NEXT_PUBLIC_ADMIN_URL || process.env.NODE_ENV !== 'production') && (
+          <a
+            href={process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:5174'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden md:flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-200 transition"
+          >
+            <span>Admin App</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+        )}
 
         {/* Notifications Dropdown */}
         <div className="relative" ref={dropdownRef}>

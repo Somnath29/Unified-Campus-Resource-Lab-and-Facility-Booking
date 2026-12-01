@@ -1,4 +1,11 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const API_BASE =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD ? '' : 'http://localhost:3000/api');
+
+if (import.meta.env.PROD && !API_BASE) {
+  console.error('VITE_API_BASE_URL is not configured for production admin build.');
+}
 
 export function getAdminToken(): string | null {
   return localStorage.getItem('lpu_admin_token') || localStorage.getItem('lpu_token');

@@ -207,8 +207,9 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* One-Click Fast Role Sign-in (Evaluator Showcase) */}
-          <div className="mb-6 p-3.5 bg-[#FFF4EA] border border-[#FED7AA] rounded-2xl">
+          {/* One-Click Fast Role Sign-in (Development / Controlled Demo Only) */}
+          {(process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === 'true') && (
+            <div className="mb-6 p-3.5 bg-[#FFF4EA] border border-[#FED7AA] rounded-2xl">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold text-[#B45309] uppercase tracking-wider">
                 Instant Demo Access
@@ -246,6 +247,7 @@ export default function LoginPage() {
               </button>
             </div>
           </div>
+          )}
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">

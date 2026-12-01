@@ -14,8 +14,10 @@ export function middleware(request: NextRequest) {
     .map((o) => o.trim())
     .filter(Boolean);
 
+  const isProd = process.env.NODE_ENV === 'production';
   const isAllowedOrigin =
-    origin && (allowedOrigins.includes(origin) || allowedOrigins.includes('*'));
+    origin &&
+    (allowedOrigins.includes(origin) || (!isProd && allowedOrigins.includes('*')));
 
   // 1. CORS for /api/* routes
   if (pathname.startsWith('/api')) {

@@ -78,24 +78,26 @@ export function Login() {
           </div>
         )}
 
-        {/* Demo Login Button */}
-        <div className="mb-6 p-3.5 bg-[#FFF4EA] border border-[#FED7AA] rounded-2xl">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-[#F58220] uppercase tracking-wider">
-              Evaluator Quick Access
-            </span>
-            <span className="text-[10px] text-gray-500">1-Click</span>
+        {/* Demo Login Button (Development / Controlled Demo Only) */}
+        {(!import.meta.env.PROD || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true') && (
+          <div className="mb-6 p-3.5 bg-[#FFF4EA] border border-[#FED7AA] rounded-2xl">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-bold text-[#F58220] uppercase tracking-wider">
+                Evaluator Quick Access
+              </span>
+              <span className="text-[10px] text-gray-500">1-Click</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleDemoAdminLogin}
+              disabled={isLoading}
+              className="w-full py-2 px-3 bg-white hover:bg-[#F58220] hover:text-white text-gray-800 font-semibold rounded-lg shadow-sm border border-orange-100 transition text-xs flex items-center justify-between"
+            >
+              <span>⚡ Sign in as Administrator (Rajesh Verma)</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleDemoAdminLogin}
-            disabled={isLoading}
-            className="w-full py-2 px-3 bg-white hover:bg-[#F58220] hover:text-white text-gray-800 font-semibold rounded-lg shadow-sm border border-orange-100 transition text-xs flex items-center justify-between"
-          >
-            <span>⚡ Sign in as Administrator (Rajesh Verma)</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        )}
 
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="space-y-4">

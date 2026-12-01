@@ -7,7 +7,13 @@ async function main() {
   console.log('🔒 Starting production database seed...');
 
   const adminEmail = process.env.ADMIN_EMAIL || 'admin.estate@lpu.in';
-  const adminPassword = process.env.ADMIN_INITIAL_PASSWORD || 'LpuAdmin@2026Secure';
+  const adminPassword = process.env.ADMIN_INITIAL_PASSWORD;
+
+  if (!adminPassword || adminPassword.length < 12) {
+    throw new Error(
+      'ADMIN_INITIAL_PASSWORD environment variable is required (minimum 12 characters) for production seeding.'
+    );
+  }
 
   console.log(`Setting up initial administrator: ${adminEmail}`);
   const passwordHash = await bcrypt.hash(adminPassword, 12);
@@ -18,6 +24,7 @@ async function main() {
     update: {
       role: Role.ADMINISTRATOR,
       isActive: true,
+      emailVerified: true,
     },
     create: {
       email: adminEmail.toLowerCase(),
@@ -28,6 +35,7 @@ async function main() {
       designation: 'Chief Campus Administrator',
       phone: '+91 98765 43214',
       isActive: true,
+      emailVerified: true,
       avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
     },
   });

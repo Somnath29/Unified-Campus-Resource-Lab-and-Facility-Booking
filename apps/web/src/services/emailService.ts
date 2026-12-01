@@ -10,7 +10,7 @@ export interface SendEmailInput {
 
 export interface SendEmailResult {
   accepted: boolean;
-  transportMode: 'smtp' | 'json_dev';
+  transportMode: 'smtp' | 'json_dev' | 'unconfigured';
   messageId?: string;
   error?: string;
 }
@@ -47,6 +47,17 @@ export class EmailService {
   static async send(input: SendEmailInput): Promise<SendEmailResult> {
     if (testEmailObserver) {
       testEmailObserver(input);
+    }
+
+    if (env.NODE_ENV === 'production' && !isSmtpConfigured()) {
+      console.warn(
+        '[EmailService] WARNING: SMTP credentials are not configured in production. Email was NOT delivered.'
+      );
+      return {
+        accepted: false,
+        transportMode: 'unconfigured',
+        error: 'SMTP email transport is not configured in production.',
+      };
     }
 
     const transporter = createTransporter();
