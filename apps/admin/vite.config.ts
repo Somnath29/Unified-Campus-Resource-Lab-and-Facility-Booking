@@ -1,23 +1,22 @@
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import path from 'path';
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
 
-// https://vitejs.dev/config/
+const apiProxy = {
+  '/api': {
+    target: 'http://localhost:5001',
+    changeOrigin: true,
+    secure: false,
+  },
+};
+
 export default defineConfig({
   plugins: [react()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@lpu/shared': path.resolve(__dirname, '../../packages/shared/src'),
-    },
-  },
   server: {
     port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:5001',
-        changeOrigin: true,
-      },
-    },
+    proxy: apiProxy,
   },
-});
+  preview: {
+    port: 4173,
+    proxy: apiProxy,
+  },
+})

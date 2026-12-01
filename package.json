@@ -1,24 +1,27 @@
 {
-  "name": "lpu-campus-resource-platform",
-  "version": "1.0.0",
+  "name": "campus-booking-platform",
   "private": true,
+  "version": "0.1.0",
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -n \"WEB,ADMIN\" -c \"blue,magenta\" \"npm run dev:web\" \"npm run dev:admin\"",
-    "dev:web": "npm run dev --prefix apps/web",
-    "dev:admin": "npm run dev --prefix apps/admin",
-    "build": "npm run build --prefix apps/web && npm run build --prefix apps/admin",
-    "db:migrate": "npm run db:migrate --prefix apps/web",
-    "db:migrate:deploy": "npm run db:migrate:deploy --prefix apps/web",
-    "db:push": "npm run db:push --prefix apps/web",
-    "db:seed": "npm run db:seed --prefix apps/web",
-    "db:seed:prod": "npm run db:seed:prod --prefix apps/web",
-    "db:studio": "npm run db:studio --prefix apps/web"
+    "dev": "npm run dev --workspace backend",
+    "dev:admin": "npm run dev --workspace admin",
+    "build": "npm run build --workspace backend && npm run build --workspace admin",
+    "start": "npm run start --workspace backend",
+    "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace admin",
+    "lint": "npm run lint --workspace backend && npm run lint --workspace admin",
+    "test": "npm run test --workspace backend",
+    "db:migrate": "npm run db:migrate:deploy --workspace backend",
+    "db:seed": "npm run db:seed --workspace backend"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "typescript": "^5.4.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.2.0",
+    "husky": "^9.0.0",
+    "lint-staged": "^15.0.0"
   }
 }

@@ -1,0 +1,5 @@
+email,name,regNo,role,departmentId
+john.doe@university.edu,John Doe,CS2021001,STUDENT,dept-cs
+jane.smith@university.edu,Jane Smith,CS2021002,STUDENT,dept-cs
+prof.wilson@university.edu,Dr. Wilson,FAC001,FACULTY,dept-cs
+approver@university.edu,Department Approver,APPR001,DEPARTMENT_APPROVER,dept-cs
