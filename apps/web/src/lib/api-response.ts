@@ -56,6 +56,10 @@ export function withErrorHandling(
         return fail(err.status, err.message, err.details);
       }
 
+      if (err?.name === 'ApprovalError' && typeof err?.statusCode === 'number') {
+        return fail(err.statusCode, err.message, err.details);
+      }
+
       if (err instanceof InvalidStateTransitionError) {
         return fail(409, err.message);
       }

@@ -172,6 +172,10 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(body),
       }),
+    getComments: (id: string) => apiRequest<any>(`/bookings/${id}/comments`),
+    addComment: (id: string, body: { body: string; isInternal?: boolean }) =>
+      apiRequest<any>(`/bookings/${id}/comments`, { method: 'POST', body: JSON.stringify(body) }),
+    getHistory: (id: string) => apiRequest<any>(`/bookings/${id}/history`),
   },
   waitlist: {
     join: (body: import('@lpu/shared').JoinWaitlistRequest) =>
@@ -197,11 +201,43 @@ export const api = {
       }),
   },
   approvals: {
-    list: (status?: string) => {
-      const qs = status ? `?status=${status}` : '';
-      return apiRequest(`/approvals${qs}`);
+    list: (params?: Record<string, any> | string) => {
+      let qs = '';
+      if (typeof params === 'string') {
+        qs = params ? `?status=${params}` : '';
+      } else if (params) {
+        const cleanParams: Record<string, string> = {};
+        for (const [k, v] of Object.entries(params)) {
+          if (v !== undefined && v !== null && v !== '') {
+            cleanParams[k] = String(v);
+          }
+        }
+        const searchParams = new URLSearchParams(cleanParams);
+        qs = searchParams.toString() ? `?${searchParams.toString()}` : '';
+      }
+      return apiRequest<any>(`/approvals${qs}`);
     },
-    takeAction: (id: string, body: any) => apiRequest(`/approvals/${id}/action`, { method: 'POST', body: JSON.stringify(body) }),
+    getStats: () => apiRequest<any>('/approvals/stats'),
+    getById: (id: string) => apiRequest<any>(`/approvals/${id}`),
+    takeAction: (id: string, body: any) => apiRequest<any>(`/approvals/${id}/action`, { method: 'POST', body: JSON.stringify(body) }),
+    addComment: (id: string, body: { body: string; isInternal?: boolean }) => apiRequest<any>(`/approvals/${id}/comments`, { method: 'POST', body: JSON.stringify(body) }),
+    getCompeting: (id: string) => apiRequest<any>(`/approvals/${id}/competing`),
+    getAlternatives: (id: string) => apiRequest<any>(`/approvals/${id}/alternatives`),
+    getPreemptionCandidates: (id: string) => apiRequest<any>(`/approvals/${id}/preemption-candidates`),
+    requestPreemption: (id: string, body: { bumpedBookingId: string; reason: string }) =>
+      apiRequest<any>(`/approvals/${id}/preempt`, { method: 'POST', body: JSON.stringify(body) }),
+    confirmFacultyPreemption: (recordId: string, body: { approved: boolean; adminNotes?: string }) =>
+      apiRequest<any>(`/approvals/preemption/${recordId}/admin-confirm`, { method: 'POST', body: JSON.stringify(body) }),
+    undoPreemption: (recordId: string, body: { undoReason: string }) =>
+      apiRequest<any>(`/approvals/preemption/${recordId}/undo`, { method: 'POST', body: JSON.stringify(body) }),
+    getInsights: (params?: Record<string, string>) => {
+      const qs = params ? `?${new URLSearchParams(params).toString()}` : '';
+      return apiRequest<any>(`/approvals/insights${qs}`);
+    },
+    sendPolicyRequest: (body: any) =>
+      apiRequest<any>('/approvals/insights/policy-request', { method: 'POST', body: JSON.stringify(body) }),
+    addNoShowNote: (body: { targetUserId: string; note: string }) =>
+      apiRequest<any>('/approvals/insights/no-show-note', { method: 'POST', body: JSON.stringify(body) }),
   },
   checkin: {
     generateToken: (bookingId: string) =>
