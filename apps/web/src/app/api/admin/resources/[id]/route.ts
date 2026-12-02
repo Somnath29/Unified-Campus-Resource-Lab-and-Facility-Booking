@@ -9,7 +9,10 @@ export const dynamic = 'force-dynamic';
 export const GET = withErrorHandling(
   async (request: Request, { params }: { params: { id: string } }) => {
     await requireRole(request, Role.ADMINISTRATOR);
-    const resource = await prisma.resource.findUnique({ where: { id: params.id } });
+    const resource = await prisma.resource.findUnique({
+      where: { id: params.id },
+      include: { maintenanceWindows: { orderBy: { startTime: 'asc' } } },
+    });
     if (!resource) return fail(404, 'Resource not found.');
     return ok({ resource });
   }

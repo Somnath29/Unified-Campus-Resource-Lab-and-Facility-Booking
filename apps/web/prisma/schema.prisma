@@ -153,6 +153,7 @@ model Resource {
   bookingSeries      BookingSeries[]
   waitlistEntries    WaitlistEntry[]
   timetableEntries   TimetableEntry[]
+  maintenanceWindows MaintenanceWindow[]
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
@@ -528,5 +529,30 @@ model PreemptionRecord {
   @@index([targetBookingId])
   @@index([bumpedBookingId])
   @@index([status])
+}
+
+model MaintenanceWindow {
+  id         String   @id @default(uuid())
+  resourceId String
+  resource   Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  startTime  DateTime
+  endTime    DateTime
+  reason     String
+  createdBy  String?
+  createdAt  DateTime @default(now())
+
+  @@index([resourceId, startTime, endTime])
+}
+
+model BlackoutPeriod {
+  id        String   @id @default(uuid())
+  name      String
+  startDate DateTime
+  endDate   DateTime
+  reason    String?
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@index([startDate, endDate])
 }
 
