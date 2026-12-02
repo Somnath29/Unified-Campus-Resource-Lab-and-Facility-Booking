@@ -1,79 +1,120 @@
-import axios, { AxiosInstance } from 'axios';
-
-// Same-origin by default: Vite proxies /api in development and the backend
-// serves the built admin app in production. Set VITE_API_URL only when the
-// API lives on a different host.
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '/api';
 
-const client: AxiosInstance = axios.create({
-  baseURL: API_BASE_URL,
-  withCredentials: true,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+interface RequestConfig {
+  params?: Record<string, any>;
+  headers?: Record<string, string>;
+  responseType?: 'json' | 'blob';
+  _retry?: boolean;
+}
 
-// Track if we're currently refreshing to prevent multiple refresh attempts
+interface ApiResponse<T = any> {
+  data: T;
+  status: number;
+}
+
 let isRefreshing = false;
 let failedQueue: Array<{ resolve: (value?: any) => void; reject: (reason?: any) => void }> = [];
 
 const processQueue = (error: any, token: string | null = null) => {
   failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token);
-    }
+    if (error) prom.reject(error);
+    else prom.resolve(token);
   });
   failedQueue = [];
 };
 
-// Response interceptor for handling 401 and refreshing token
-client.interceptors.response.use(
-  (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
-
-    // Don't retry for /auth/refresh, /auth/login, or /auth/me endpoints
-    if (
-      error.response?.status === 401 &&
-      !originalRequest._retry &&
-      !originalRequest.url?.includes('/auth/refresh') &&
-      !originalRequest.url?.includes('/auth/login') &&
-      !originalRequest.url?.includes('/auth/me')
-    ) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then(() => {
-            return client(originalRequest);
-          })
-          .catch((err) => {
-            return Promise.reject(err);
-          });
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      try {
-        await client.post('/auth/refresh');
-        processQueue(null, null);
-        return client(originalRequest);
-      } catch (refreshError) {
-        processQueue(refreshError, null);
-        // Don't redirect here - let the auth context handle it
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
+async function request<T = any>(
+  method: string,
+  url: string,
+  body?: any,
+  config: RequestConfig = {}
+): Promise<ApiResponse<T>> {
+  let fullUrl = `${API_BASE_URL}${url}`;
+  if (config.params) {
+    const search = new URLSearchParams();
+    for (const [k, v] of Object.entries(config.params)) {
+      if (v !== undefined && v !== null && v !== '') {
+        search.set(k, String(v));
       }
     }
-
-    return Promise.reject(error);
+    const qs = search.toString();
+    if (qs) fullUrl += (fullUrl.includes('?') ? '&' : '?') + qs;
   }
-);
+
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+  const headers: Record<string, string> = { ...(config.headers || {}) };
+  if (isFormData) {
+    delete headers['Content-Type'];
+  } else if (body !== undefined && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const res = await fetch(fullUrl, {
+    method,
+    credentials: 'include',
+    headers,
+    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+  });
+
+  if (
+    res.status === 401 &&
+    !config._retry &&
+    !url.includes('/auth/refresh') &&
+    !url.includes('/auth/login') &&
+    !url.includes('/auth/me')
+  ) {
+    if (isRefreshing) {
+      await new Promise((resolve, reject) => {
+        failedQueue.push({ resolve, reject });
+      });
+      return request<T>(method, url, body, { ...config, _retry: true });
+    }
+    isRefreshing = true;
+    try {
+      const refreshRes = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (!refreshRes.ok) throw new Error('Refresh failed');
+      processQueue(null, null);
+      return request<T>(method, url, body, { ...config, _retry: true });
+    } catch (refreshError) {
+      processQueue(refreshError, null);
+      throw refreshError;
+    } finally {
+      isRefreshing = false;
+    }
+  }
+
+  let data: any;
+  if (config.responseType === 'blob') {
+    data = await res.blob();
+  } else {
+    const text = await res.text();
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = text;
+    }
+  }
+
+  if (!res.ok) {
+    const err: any = new Error(data?.error || `Request failed with status ${res.status}`);
+    err.response = { status: res.status, data };
+    throw err;
+  }
+
+  return { data, status: res.status };
+}
+
+const client = {
+  get: <T = any>(url: string, config?: RequestConfig) => request<T>('GET', url, undefined, config),
+  post: <T = any>(url: string, body?: any, config?: RequestConfig) => request<T>('POST', url, body, config),
+  put: <T = any>(url: string, body?: any, config?: RequestConfig) => request<T>('PUT', url, body, config),
+  patch: <T = any>(url: string, body?: any, config?: RequestConfig) => request<T>('PATCH', url, body, config),
+  delete: <T = any>(url: string, config?: RequestConfig) => request<T>('DELETE', url, undefined, config),
+};
 
 export default client;
 
