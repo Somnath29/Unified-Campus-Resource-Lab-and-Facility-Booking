@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma';
-import { ok, withErrorHandling } from '@/lib/api-response';
+import { created, fail, ok, withErrorHandling } from '@/lib/api-response';
 import { requireRole } from '@/lib/auth';
 import { Role } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,10 +20,59 @@ export const GET = withErrorHandling(async (request: Request) => {
       department: true,
       designation: true,
       phone: true,
+      isActive: true,
       createdAt: true,
     },
     orderBy: { createdAt: 'desc' },
   });
 
   return ok({ users });
+});
+
+export const POST = withErrorHandling(async (request: Request) => {
+  const admin = await requireRole(request, Role.ADMINISTRATOR);
+  const body = await request.json().catch(() => ({}));
+
+  if (!body.email || !body.name || !body.password) {
+    return fail(400, 'name, email, and password are required.');
+  }
+
+  const passwordHash = await bcrypt.hash(String(body.password), 10);
+  const user = await prisma.user.create({
+    data: {
+      email: String(body.email).toLowerCase().trim(),
+      name: String(body.name).trim(),
+      passwordHash,
+      role: (body.role as Role) || Role.STUDENT,
+      department: String(body.department || 'Computer Science & Engineering'),
+      regNo: body.regNo || null,
+      designation: body.designation || null,
+      phone: body.phone || null,
+      emailVerified: true,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      regNo: true,
+      department: true,
+      designation: true,
+      phone: true,
+      isActive: true,
+      createdAt: true,
+    },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      action: 'USER_CREATED',
+      userId: admin.id,
+      entityType: 'User',
+      entityId: user.id,
+      details: `Created user ${user.email} (${user.role})`,
+    },
+  });
+
+  return created({ user });
 });
