@@ -1,49 +1,97 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { AdminLayout } from './components/layout/AdminLayout';
-import { AnalyticsDashboard } from './pages/AnalyticsDashboard';
-import { ResourceManagement } from './pages/ResourceManagement';
-import { UserManagement } from './pages/UserManagement';
-import { PolicyManagement } from './pages/PolicyManagement';
-import { AuditLogs } from './pages/AuditLogs';
-import { Login } from './pages/Login';
-import { getAdminToken } from './lib/api';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './lib/auth';
+import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
+import Users from './pages/Users';
+import Resources from './pages/Resources';
+import Policies from './pages/Policies';
+import Timetable from './pages/Timetable';
+import Analytics from './pages/Analytics';
+import Layout from './components/Layout';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = getAdminToken();
-  const location = useLocation();
+  const { user, loading } = useAuth();
 
-  if (!token) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+          <p className="mt-4 text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
   }
 
-  return <>{children}</>;
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (user.role !== 'ADMINISTRATOR') {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <Layout>{children}</Layout>;
 }
 
-export function App() {
+function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route
-          path="/*"
-          element={
-            <ProtectedRoute>
-              <AdminLayout>
-                <Routes>
-                  <Route path="/" element={<AnalyticsDashboard />} />
-                  <Route path="/resources" element={<ResourceManagement />} />
-                  <Route path="/users" element={<UserManagement />} />
-                  <Route path="/policies" element={<PolicyManagement />} />
-                  <Route path="/audit" element={<AuditLogs />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-              </AdminLayout>
-            </ProtectedRoute>
-          }
-        />
-      </Routes>
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/users"
+            element={
+              <ProtectedRoute>
+                <Users />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/resources"
+            element={
+              <ProtectedRoute>
+                <Resources />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/policies"
+            element={
+              <ProtectedRoute>
+                <Policies />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/timetable"
+            element={
+              <ProtectedRoute>
+                <Timetable />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/analytics"
+            element={
+              <ProtectedRoute>
+                <Analytics />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

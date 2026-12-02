@@ -1,159 +1,131 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, Shield, ArrowRight, Info } from 'lucide-react';
-import { adminApi, setAdminToken } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { AlertCircle, GraduationCap, Lock, Mail } from 'lucide-react';
 
-export function Login() {
+const DEMO_ENABLED = import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
+
+export default function Login() {
+  const [email, setEmail] = useState(DEMO_ENABLED ? 'admin@uni.edu' : '');
+  const [password, setPassword] = useState(DEMO_ENABLED ? 'SecureAdmin123!' : '');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-    setErrorMsg(null);
+    setError('');
+    setLoading(true);
 
     try {
-      const res = await adminApi.auth.login({ email, password });
-      if (res.token) {
-        setAdminToken(res.token);
-      }
-      navigate('/');
+      await login(email, password);
+      navigate('/dashboard');
     } catch (err: any) {
-      setErrorMsg(err.message || 'Login failed. Please check credentials.');
+      setError(err.response?.data?.error || 'Login failed. Please try again.');
+      setPassword('');
     } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleDemoAdminLogin = async () => {
-    setIsLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await adminApi.auth.demoLogin('ADMINISTRATOR');
-      if (res.token) {
-        setAdminToken(res.token);
-      }
-      navigate('/');
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Demo login failed.');
-    } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] flex items-center justify-center p-6">
-      <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-gray-100 p-8 sm:p-10">
-        {/* Branding */}
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#EA580C] to-[#F58220] flex items-center justify-center p-2.5 shadow-md">
-            <Shield className="w-6 h-6 text-white" />
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5 leading-tight">
-              <span className="font-extrabold text-lg tracking-tight text-[#292929]">LPU ADMIN</span>
-              <span className="bg-[#F58220] text-white text-xs font-black px-1.5 py-0.5 rounded">
-                ANALYTICS
-              </span>
-            </div>
-            <div className="text-[10px] font-bold tracking-wider text-gray-500 uppercase leading-none mt-0.5">
-              CAMPUS GOVERNANCE & CONTROL
-            </div>
+    <div className="flex min-h-screen items-center justify-center bg-surface px-4 py-10">
+      <div className="w-full max-w-[404px]">
+        {/* Brand */}
+        <div className="mb-7 flex items-center justify-center gap-2.5">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 ring-1 ring-primary/40">
+            <GraduationCap size={20} className="text-primary" />
+          </span>
+          <div className="text-left leading-tight">
+            <p className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-ink">
+              Campus Booking
+            </p>
+            <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-gray-400">
+              Administrator Console
+            </p>
           </div>
         </div>
 
-        <h2 className="text-xl font-extrabold text-[#292929] tracking-tight mb-2">
-          Administrator Sign In
-        </h2>
-        <p className="text-xs text-gray-500 mb-6">
-          Sign in to access analytics, room management, policy configuration, and audit logs.
-        </p>
+        <div className="card px-7 py-7">
+          <h1 className="text-[19px] font-bold tracking-tight text-ink">Sign in</h1>
+          <p className="mt-1 text-[12px] text-gray-500">
+            Use your administrator account to manage the platform.
+          </p>
 
-        {errorMsg && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
-            {errorMsg}
-          </div>
-        )}
-
-        {/* Demo Login Button (Development / Controlled Demo Only) */}
-        {(!import.meta.env.PROD || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true') && (
-          <div className="mb-6 p-3.5 bg-[#FFF4EA] border border-[#FED7AA] rounded-2xl">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold text-[#F58220] uppercase tracking-wider">
-                Evaluator Quick Access
-              </span>
-              <span className="text-[10px] text-gray-500">1-Click</span>
+          {error && (
+            <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-[#F5C9C9] bg-[#FDECEC] px-3.5 py-2.5">
+              <AlertCircle size={15} className="mt-0.5 shrink-0 text-[#B42318]" />
+              <p className="text-[11.5px] leading-snug text-[#8A1C13]">{error}</p>
             </div>
-            <button
-              type="button"
-              onClick={handleDemoAdminLogin}
-              disabled={isLoading}
-              className="w-full py-2 px-3 bg-white hover:bg-[#F58220] hover:text-white text-gray-800 font-semibold rounded-lg shadow-sm border border-orange-100 transition text-xs flex items-center justify-between"
-            >
-              <span>⚡ Sign in as Administrator (Rajesh Verma)</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <div>
+              <label className="field-label" htmlFor="email">
+                Email address
+              </label>
+              <div className="relative">
+                <Mail
+                  size={14}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                />
+                <input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="input pl-9"
+                  placeholder="admin@uni.edu"
+                  autoComplete="username"
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="field-label" htmlFor="password">
+                Password
+              </label>
+              <div className="relative">
+                <Lock
+                  size={14}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                />
+                <input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="input pl-9"
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  required
+                />
+              </div>
+            </div>
+
+            <button type="submit" disabled={loading} className="btn btn-primary btn-lg mt-1 w-full">
+              {loading ? 'Signing in…' : 'Sign In'}
             </button>
-          </div>
-        )}
+          </form>
 
-        {/* Login Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">Admin Email</label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin.estate@lpu.in"
-                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#F58220]/20 focus:border-[#F58220] transition"
-              />
+          {DEMO_ENABLED && (
+            <div className="mt-5 rounded-lg border border-cream-line bg-cream px-3.5 py-2.5">
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-[#B45309]">
+                Demo credentials
+              </p>
+              <p className="mt-1 text-[11px] text-gray-600">
+                admin@uni.edu · SecureAdmin123!
+              </p>
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">Password</label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter admin password"
-                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#F58220]/20 focus:border-[#F58220] transition"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full py-3 bg-[#F58220] hover:bg-[#E06D0C] text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 text-sm disabled:opacity-50"
-          >
-            {isLoading ? (
-              <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            ) : (
-              <>
-                <span>Sign In to Admin Portal</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </form>
-
-        <div className="mt-6 p-3 bg-gray-50 rounded-xl border border-gray-100 flex items-start gap-2.5 text-xs text-gray-500">
-          <Info className="w-4 h-4 shrink-0 text-[#F58220] mt-0.5" />
-          <span>Only users with ADMINISTRATOR privileges can access this analytics dashboard.</span>
+          )}
         </div>
+
+        <p className="mt-6 text-center text-[10.5px] text-gray-400">
+          Campus Booking Platform · Administrator access only
+        </p>
       </div>
     </div>
   );
 }
-
-export default Login;

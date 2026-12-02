@@ -1,112 +1,228 @@
-const API_BASE =
-  import.meta.env.VITE_API_BASE_URL ||
-  import.meta.env.VITE_API_URL ||
-  (import.meta.env.PROD ? '' : 'http://localhost:3000/api');
+import axios, { AxiosInstance } from 'axios';
 
-if (import.meta.env.PROD && !API_BASE) {
-  console.error('VITE_API_BASE_URL is not configured for production admin build.');
-}
+// Same-origin by default: Vite proxies /api in development and the backend
+// serves the built admin app in production. Set VITE_API_URL only when the
+// API lives on a different host.
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '/api';
 
-export function getAdminToken(): string | null {
-  return localStorage.getItem('lpu_admin_token') || localStorage.getItem('lpu_token');
-}
-
-export function setAdminToken(token: string) {
-  localStorage.setItem('lpu_admin_token', token);
-}
-
-export function clearAdminToken() {
-  localStorage.removeItem('lpu_admin_token');
-  localStorage.removeItem('lpu_token');
-}
-
-export async function adminApiRequest<T = any>(
-  endpoint: string,
-  options: RequestInit = {}
-): Promise<T> {
-  const token = getAdminToken();
-
-  const headers: Record<string, string> = {
+const client: AxiosInstance = axios.create({
+  baseURL: API_BASE_URL,
+  withCredentials: true,
+  headers: {
     'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
-  };
+  },
+});
 
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
+// Track if we're currently refreshing to prevent multiple refresh attempts
+let isRefreshing = false;
+let failedQueue: Array<{ resolve: (value?: any) => void; reject: (reason?: any) => void }> = [];
 
-  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const url = `${API_BASE}${cleanEndpoint}`;
-
-  const response = await fetch(url, {
-    ...options,
-    credentials: 'include',
-    headers,
-  });
-
-  if (response.status === 401) {
-    clearAdminToken();
-    if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-      window.location.href = '/login';
+const processQueue = (error: any, token: string | null = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
     }
+  });
+  failedQueue = [];
+};
+
+// Response interceptor for handling 401 and refreshing token
+client.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+
+    // Don't retry for /auth/refresh, /auth/login, or /auth/me endpoints
+    if (
+      error.response?.status === 401 &&
+      !originalRequest._retry &&
+      !originalRequest.url?.includes('/auth/refresh') &&
+      !originalRequest.url?.includes('/auth/login') &&
+      !originalRequest.url?.includes('/auth/me')
+    ) {
+      if (isRefreshing) {
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        })
+          .then(() => {
+            return client(originalRequest);
+          })
+          .catch((err) => {
+            return Promise.reject(err);
+          });
+      }
+
+      originalRequest._retry = true;
+      isRefreshing = true;
+
+      try {
+        await client.post('/auth/refresh');
+        processQueue(null, null);
+        return client(originalRequest);
+      } catch (refreshError) {
+        processQueue(refreshError, null);
+        // Don't redirect here - let the auth context handle it
+        return Promise.reject(refreshError);
+      } finally {
+        isRefreshing = false;
+      }
+    }
+
+    return Promise.reject(error);
   }
+);
 
-  const data = await response.json().catch(() => ({}));
+export default client;
 
-  if (!response.ok) {
-    throw new Error(data.error || data.message || `API error: ${response.status}`);
-  }
+// Auth API
+export const authAPI = {
+  login: (email: string, password: string) =>
+    client.post('/auth/login', { email, password }),
+  logout: () => client.post('/auth/logout'),
+  logoutAll: () => client.post('/auth/logout-all'),
+  me: () => client.get('/auth/me'),
+};
 
-  return data;
-}
+// User Management API
+export const userAPI = {
+  list: (page = 1, limit = 20, filters = {}) =>
+    client.get('/admin/users', { params: { page, limit, ...filters } }),
+  create: (data: any) => client.post('/admin/users', data),
+  update: (id: string, data: any) => client.put(`/admin/users/${id}`, data),
+  updateRole: (id: string, role: string) =>
+    client.put(`/admin/users/${id}/role`, { role }),
+  updateStatus: (id: string, isActive: boolean) =>
+    client.put(`/admin/users/${id}/status`, { isActive }),
+  resetPassword: (id: string) => client.post(`/admin/users/${id}/reset-password`),
+  importPreview: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return client.post('/admin/users/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      params: { confirm: false },
+    });
+  },
+  importConfirm: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return client.post('/admin/users/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      params: { confirm: true },
+    });
+  },
+};
 
-export const adminApi = {
-  auth: {
-    login: (body: any) =>
-      adminApiRequest('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify(body),
-      }),
-    demoLogin: (role: string = 'ADMINISTRATOR') =>
-      adminApiRequest('/auth/demo-login', {
-        method: 'POST',
-        body: JSON.stringify({ role }),
-      }),
-    logout: () =>
-      adminApiRequest('/auth/logout', {
-        method: 'POST',
-      }),
-    me: () => adminApiRequest('/auth/me'),
+// Resource Management API
+export const resourceAPI = {
+  list: (page = 1, limit = 20, filters = {}) =>
+    client.get('/admin/resources', { params: { page, limit, ...filters } }),
+  create: (data: any) => client.post('/admin/resources', data),
+  update: (id: string, data: any) => client.patch(`/admin/resources/${id}`, data),
+  delete: (id: string) => client.delete(`/admin/resources/${id}`),
+  get: (id: string) => client.get(`/admin/resources/${id}`),
+  
+  // Maintenance windows
+  addMaintenance: (id: string, data: any) =>
+    client.post(`/admin/resources/${id}/maintenance`, data),
+  removeMaintenance: (id: string) =>
+    client.delete(`/admin/maintenance/${id}`),
+  
+  // Blackout periods
+  listBlackouts: () =>
+    client.get(`/admin/blackout-periods`),
+  addBlackout: (data: any) =>
+    client.post(`/admin/blackout-periods`, data),
+  removeBlackout: (id: string) =>
+    client.delete(`/admin/blackout-periods/${id}`),
+  
+  // Import/Export
+  importPreview: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return client.post('/admin/resources/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      params: { confirm: false },
+    });
   },
-  analytics: {
-    getOverview: () => adminApiRequest('/analytics/overview'),
+  importConfirm: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return client.post('/admin/resources/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      params: { confirm: true },
+    });
   },
-  resources: {
-    list: () => adminApiRequest('/resources?includeMaintenance=true'),
-    create: (body: any) =>
-      adminApiRequest('/admin/resources', { method: 'POST', body: JSON.stringify(body) }),
-    update: (id: string, body: any) =>
-      adminApiRequest(`/admin/resources/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-    delete: (id: string) =>
-      adminApiRequest(`/admin/resources/${id}`, { method: 'DELETE' }),
-    getRoomQr: (id: string) =>
-      adminApiRequest<{ roomQr: import('@lpu/shared').ResourceRoomQrDTO }>(`/admin/resources/${id}/room-qr`),
-    rotateRoomQr: (id: string) =>
-      adminApiRequest<import('@lpu/shared').RotateResourceQrResponse>(`/admin/resources/${id}/room-qr`, {
-        method: 'POST',
-      }),
+  export: () => client.get('/admin/resources/export', { responseType: 'blob' }),
+};
+
+// Policy API
+export const policyAPI = {
+  get: (departmentId: string) =>
+    client.get(`/admin/policies/${departmentId}`),
+  list: (page = 1, pageSize = 20) =>
+    client.get('/admin/policies', { params: { page, pageSize } }),
+  update: (departmentId: string, data: any) =>
+    client.put(`/admin/policies/${departmentId}`, data),
+  reset: (departmentId: string) =>
+    client.post(`/admin/policies/${departmentId}/reset`),
+};
+
+// Timetable API
+export const timetableAPI = {
+  list: (page = 1, pageSize = 50, filters = {}) =>
+    client.get('/admin/timetable', { params: { page, pageSize, ...filters } }),
+  semesters: () =>
+    client.get('/admin/timetable/semesters'),
+  import: (file: File, replaceSemester?: string) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (replaceSemester) formData.append('replaceSemester', replaceSemester);
+    return client.post('/admin/timetable/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      params: { confirm: false },
+    });
   },
-  users: {
-    list: () => adminApiRequest('/admin/users'),
-    updateRole: (id: string, role: string) =>
-      adminApiRequest(`/admin/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role }) }),
+  confirmImport: (file: File, replaceSemester?: string) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (replaceSemester) formData.append('replaceSemester', replaceSemester);
+    // The API reads `confirm` from the multipart body; the query flag is kept for
+    // the local mock server.
+    formData.append('confirm', 'true');
+    return client.post('/admin/timetable/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      params: { confirm: true },
+    });
   },
-  policies: {
-    list: () => adminApiRequest('/admin/policies'),
-    update: (id: string, body: any) =>
-      adminApiRequest(`/admin/policies/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  },
-  audit: {
-    list: () => adminApiRequest('/admin/audit-logs'),
-  },
+};
+
+// Analytics API
+export const analyticsAPI = {
+  get: (filters = {}) =>
+    client.get('/admin/analytics', { params: filters }),
+  utilisation: (filters = {}) =>
+    client.get('/admin/analytics/utilisation', { params: filters }),
+  noShowRate: (filters = {}) =>
+    client.get('/admin/analytics/no-show-rate', { params: filters }),
+  peakHours: (filters = {}) =>
+    client.get('/admin/analytics/peak-hours', { params: filters }),
+  idleResources: (filters = {}) =>
+    client.get('/admin/analytics/idle-resources', { params: filters }),
+  topResources: (filters = {}) =>
+    client.get('/admin/analytics/top-resources', { params: filters }),
+  bottomResources: (filters = {}) =>
+    client.get('/admin/analytics/bottom-resources', { params: filters }),
+  quotaUsage: (filters = {}) =>
+    client.get('/admin/analytics/quota-usage', { params: filters }),
+  exportCSV: (filters = {}) =>
+    client.get('/admin/analytics/csv', { params: filters, responseType: 'blob' }),
+  auditLogs: (page = 1, pageSize = 50, filters = {}) =>
+    client.get('/admin/analytics/audit-logs', { params: { page, pageSize, ...filters } }),
+  auditLogsCSV: (filters = {}) =>
+    client.get('/admin/analytics/audit-logs/csv', { params: filters, responseType: 'blob' }),
+  clearCache: () =>
+    client.post('/admin/analytics/cache/clear'),
 };
