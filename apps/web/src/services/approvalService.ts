@@ -204,7 +204,7 @@ export async function processApprovalAction(params: ApprovalActionParams) {
       include: {
         resource: true,
         user: true,
-        department: true,
+        departmentRef: true,
       },
     });
 
@@ -297,7 +297,7 @@ export async function processApprovalAction(params: ApprovalActionParams) {
     const departmentPolicy = await tx.departmentPolicy.findFirst({
       where: {
         OR: [
-          { departmentId: booking.departmentId || undefined },
+          { department: booking.departmentId || undefined  },
           { department: booking.resource?.department || '' },
         ],
       },
@@ -696,7 +696,7 @@ export async function processApprovalAction(params: ApprovalActionParams) {
       const targetDeptPolicy = await tx.departmentPolicy.findFirst({
         where: {
           OR: [
-            { departmentId: targetResource.department || undefined },
+            { department: targetResource.department || undefined  },
             { department: targetResource.department || '' },
           ],
         },

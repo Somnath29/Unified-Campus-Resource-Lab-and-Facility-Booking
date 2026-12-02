@@ -108,7 +108,7 @@ export async function processSlaEscalationsAndExpiries(): Promise<SlaCheckResult
     include: {
       resource: true,
       user: true,
-      department: true,
+      departmentRef: true,
     },
   });
 
@@ -126,13 +126,13 @@ export async function processSlaEscalationsAndExpiries(): Promise<SlaCheckResult
         }
 
         // Fetch Department Policy
-        const deptName = b.resource?.department || b.department?.name;
+        const deptName = b.resource?.department || b.departmentRef?.name;
         const policy = deptName
           ? await tx.departmentPolicy.findFirst({
               where: {
                 OR: [
                   { department: deptName },
-                  ...(b.departmentId ? [{ departmentId: b.departmentId }] : []),
+                  ...(b.departmentId ? [{ department: b.departmentId  }] : []),
                 ],
               },
             })

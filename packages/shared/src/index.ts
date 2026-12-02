@@ -159,6 +159,7 @@ export interface BookingDTO {
   decidedById?: string | null;
   decidedBy?: UserDTO | null;
   slaDueAt?: string | null;
+  slaEscalatedAt?: string | null;
   comments?: BookingCommentDTO[];
   approvalDecisions?: ApprovalDecisionDTO[];
   createdAt: string;
@@ -258,6 +259,7 @@ export interface RequesterSummaryDTO {
 
 export interface SlaInfoDTO {
   slaDueAt?: string | null;
+  slaEscalatedAt?: string | null;
   remainingMs?: number | null;
   status: 'ON_TIME' | 'DUE_SOON' | 'OVERDUE';
 }

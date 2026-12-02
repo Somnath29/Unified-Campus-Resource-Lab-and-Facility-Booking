@@ -148,7 +148,7 @@ export async function getPreemptionCandidates(
     include: {
       resource: true,
       user: true,
-      department: true,
+      departmentRef: true,
     },
   });
 
@@ -267,11 +267,11 @@ export async function executePreemption(params: RequestPreemptionParams) {
     // 1. Acquire row lock on both bookings
     const lockedUrgent = await tx.booking.findUnique({
       where: { id: urgentBookingId },
-      include: { user: true, resource: true, department: true },
+      include: { user: true, resource: true, departmentRef: true },
     });
     const lockedBumped = await tx.booking.findUnique({
       where: { id: bumpedBookingId },
-      include: { user: true, resource: true, department: true },
+      include: { user: true, resource: true, departmentRef: true },
     });
 
     if (!lockedUrgent || !lockedBumped) {
@@ -452,7 +452,7 @@ async function completePreemptionTransaction({
   const departmentPolicy = await tx.departmentPolicy.findFirst({
     where: {
       OR: [
-        { departmentId: urgentBooking.departmentId || undefined },
+        { department: urgentBooking.departmentId || undefined  },
         { department: urgentBooking.resource?.department || '' },
       ],
     },
@@ -598,8 +598,8 @@ export async function confirmFacultyPreemptionByAdmin(
     const record = await tx.preemptionRecord.findUnique({
       where: { id: preemptionRecordId },
       include: {
-        targetBooking: { include: { user: true, resource: true, department: true } },
-        bumpedBooking: { include: { user: true, resource: true, department: true } },
+        targetBooking: { include: { user: true, resource: true, departmentRef: true } },
+        bumpedBooking: { include: { user: true, resource: true, departmentRef: true } },
         initiator: true,
       },
     });

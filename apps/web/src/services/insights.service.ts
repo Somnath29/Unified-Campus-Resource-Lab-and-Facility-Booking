@@ -83,15 +83,12 @@ export async function getDepartmentInsights(
   const resourceWhere: any = {};
   if (authorizedDeptIds !== null) {
     resourceWhere.OR = [
-      { departmentId: { in: authorizedDeptIds } },
+      { department: { in: authorizedDeptIds  } },
     ];
   }
 
   const resources = await prisma.resource.findMany({
     where: resourceWhere,
-    include: {
-      departmentRel: true,
-    },
     orderBy: { name: 'asc' },
   });
 
@@ -292,7 +289,7 @@ export async function getDepartmentInsights(
     where: authorizedDeptIds !== null
       ? {
           OR: [
-            { departmentId: { in: authorizedDeptIds } },
+            { department: { in: authorizedDeptIds  } },
             { department: { in: resources.map((r) => r.department) } },
           ],
         }

@@ -51,7 +51,7 @@ export async function verifyBookingAccess(
       user: {
         select: { id: true, name: true, email: true, department: true, role: true },
       },
-      department: true,
+      departmentRef: true,
     },
   });
 
@@ -170,13 +170,13 @@ export async function addBookingComment(
       statusChangedToPending = true;
 
       // Fetch department policy for SLA hours
-      const deptName = booking.resource?.department || booking.department?.name;
+      const deptName = booking.resource?.department || booking.departmentRef?.name;
       const policy = deptName
         ? await tx.departmentPolicy.findFirst({
             where: {
               OR: [
                 { department: deptName },
-                ...(booking.departmentId ? [{ departmentId: booking.departmentId }] : []),
+                ...(booking.departmentId ? [{ department: booking.departmentId  }] : []),
               ],
             },
           })

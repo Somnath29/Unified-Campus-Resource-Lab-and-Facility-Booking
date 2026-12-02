@@ -99,7 +99,7 @@ export async function getCompetingBookings(
     include: {
       resource: true,
       user: true,
-      department: true,
+      departmentRef: true,
     },
   });
 

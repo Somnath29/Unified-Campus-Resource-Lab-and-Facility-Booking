@@ -127,6 +127,46 @@ export const api = {
       return apiRequest(`/bookings${qs}`);
     },
     getById: (id: string) => apiRequest(`/bookings/${id}`),
+    my: (params?: Record<string, any>) => {
+      const qs = params ? `?${new URLSearchParams(params).toString()}` : '';
+      return apiRequest<import('@lpu/shared').MyBookingsResponse>(`/bookings/my${qs}`);
+    },
+    reschedule: (id: string, body: import('@lpu/shared').RescheduleBookingRequest) =>
+      apiRequest<import('@lpu/shared').RescheduleBookingResponse>(`/bookings/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      }),
+    endEarly: (id: string) =>
+      apiRequest<import('@lpu/shared').EndEarlyBookingResponse>(`/bookings/${id}/end-early`, {
+        method: 'POST',
+      }),
+    extend: (id: string, durationMinutes: number) =>
+      apiRequest<import('@lpu/shared').ExtendBookingResponse>(`/bookings/${id}/extend`, {
+        method: 'POST',
+        body: JSON.stringify({ durationMinutes }),
+      }),
+    cancel: (id: string, reason?: string, scope?: import('@lpu/shared').OccurrenceCancellationScope) =>
+      apiRequest<import('@lpu/shared').CancelBookingResponse>(`/bookings/${id}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason, scope }),
+      }),
+    createSeries: (body: import('@lpu/shared').BookingSeriesRequest, idempotencyKey?: string) =>
+      apiRequest<import('@lpu/shared').BookingSeriesResponse>('/bookings/series', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: {
+          'Idempotency-Key':
+            idempotencyKey ||
+            (typeof crypto !== 'undefined' && crypto.randomUUID
+              ? crypto.randomUUID()
+              : `${Date.now()}-${Math.random()}`),
+        },
+      }),
+    previewSeries: (body: import('@lpu/shared').BookingSeriesPreviewRequest) =>
+      apiRequest<import('@lpu/shared').BookingSeriesPreviewResponse>('/bookings/series/preview', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
     cancelSeries: (seriesId: string, body: import('@lpu/shared').SeriesCancellationRequest) =>
       apiRequest<import('@lpu/shared').SeriesCancellationResponse>(`/bookings/series/${seriesId}/cancel`, {
         method: 'POST',

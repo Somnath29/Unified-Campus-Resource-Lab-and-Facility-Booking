@@ -38,9 +38,10 @@ enum BookingStatus {
 }
 
 enum PreemptionStatus {
-  PENDING_COMPENSATION
-  COMPENSATED
-  CANCELLED
+  PENDING_ADMIN_CONFIRMATION
+  COMPLETED
+  REJECTED
+  UNDONE
 }
 
 enum ActivityType {
@@ -113,7 +114,8 @@ model User {
   delegationsReceived     Delegation[]             @relation("Delegate")
   comments                BookingComment[]
   approvalDecisions       ApprovalDecision[]
-  preemptionsInitiated    PreemptionRecord[]       @relation("PreemptedBy")
+  preemptionsInitiated    PreemptionRecord[]       @relation("PreemptionInitiatedBy")
+  preemptionsConfirmed    PreemptionRecord[]       @relation("PreemptionAdminConfirmedBy")
   bookingSeries           BookingSeries[]
   waitlistEntries         WaitlistEntry[]
   notifications           Notification[]
@@ -225,11 +227,11 @@ model Booking {
   slaDueAt           DateTime?
   slaEscalated       Boolean        @default(false)
   slaEscalatedAt     DateTime?
-  comments           BookingComment[]
-  approvalDecisions  ApprovalDecision[]
-  preemptionAsHigher PreemptionRecord[] @relation("HigherBooking")
-  preemptionAsLower  PreemptionRecord[] @relation("LowerBooking")
-  createdAt          DateTime       @default(now())
+  comments                BookingComment[]
+  approvalDecisions       ApprovalDecision[]
+  preemptionTargetRecords PreemptionRecord[] @relation("PreemptionTargetBooking")
+  preemptionBumpedRecords PreemptionRecord[] @relation("PreemptionBumpedBooking")
+  createdAt               DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
   @@index([resourceId, startTime, endTime])
@@ -485,35 +487,46 @@ model BookingComment {
 }
 
 model ApprovalDecision {
-  id           String   @id @default(uuid())
-  bookingId    String
-  booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  approverId   String
-  approver     User     @relation(fields: [approverId], references: [id], onDelete: Cascade)
-  action       String   // APPROVE, REJECT, REQUEST_INFO, ESCALATE, PREEMPT
-  reason       String?
-  notes        String?
-  wasDelegated Boolean  @default(false)
-  onBehalfOfId String?
-  createdAt    DateTime @default(now())
+  id         String   @id @default(uuid())
+  bookingId  String
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  approverId String
+  approver   User     @relation(fields: [approverId], references: [id], onDelete: Cascade)
+  action     String
+  reason     String?
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
 
   @@index([bookingId])
-  @@index([approverId, createdAt])
+  @@index([approverId])
 }
 
 model PreemptionRecord {
-  id              String           @id @default(uuid())
-  higherBookingId String
-  higherBooking   Booking          @relation("HigherBooking", fields: [higherBookingId], references: [id], onDelete: Cascade)
-  lowerBookingId  String
-  lowerBooking    Booking          @relation("LowerBooking", fields: [lowerBookingId], references: [id], onDelete: Cascade)
-  preemptedById   String
-  preemptedBy     User             @relation("PreemptedBy", fields: [preemptedById], references: [id], onDelete: Cascade)
-  reason          String
-  status          PreemptionStatus @default(PENDING_COMPENSATION)
-  createdAt       DateTime         @default(now())
+  id                             String           @id @default(uuid())
+  targetBookingId                String
+  targetBooking                  Booking          @relation("PreemptionTargetBooking", fields: [targetBookingId], references: [id], onDelete: Cascade)
+  bumpedBookingId                String
+  bumpedBooking                  Booking          @relation("PreemptionBumpedBooking", fields: [bumpedBookingId], references: [id], onDelete: Cascade)
+  initiatorId                    String
+  initiator                      User             @relation("PreemptionInitiatedBy", fields: [initiatorId], references: [id], onDelete: Cascade)
+  reason                         String
+  requiresAdminConfirmation        Boolean          @default(false)
+  adminApproverId                String?
+  adminApprover                  User?            @relation("PreemptionAdminConfirmedBy", fields: [adminApproverId], references: [id], onDelete: SetNull)
+  adminConfirmedAt               DateTime?
+  status                         PreemptionStatus @default(COMPLETED)
+  canUndoUntil                   DateTime?
+  undoneAt                       DateTime?
+  undoneById                     String?
+  undoReason                     String?
+  bumpedOriginalCheckInToken     String?
+  bumpedOriginalReleaseDeadline  DateTime?
+  createdAt                      DateTime         @default(now())
+  updatedAt                      DateTime         @updatedAt
 
-  @@index([higherBookingId])
-  @@index([lowerBookingId])
+  @@index([targetBookingId])
+  @@index([bumpedBookingId])
+  @@index([status])
 }
 
