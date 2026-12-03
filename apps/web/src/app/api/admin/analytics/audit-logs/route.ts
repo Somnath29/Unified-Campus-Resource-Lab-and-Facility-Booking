@@ -26,6 +26,7 @@ export const GET = withErrorHandling(async (request: Request) => {
   ]);
 
   return ok({
+    data: logs,
     logs,
     total,
     page,

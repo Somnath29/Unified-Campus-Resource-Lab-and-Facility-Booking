@@ -88,8 +88,9 @@ export default function Analytics() {
       if (filters.startDate) params.startDate = new Date(filters.startDate).toISOString();
       if (filters.endDate) params.endDate = new Date(filters.endDate).toISOString();
       const res = await analyticsAPI.auditLogs(page, pageSize, params);
-      setLogs(res.data.data || []);
-      setTotal(res.data.total || 0);
+      const logList = res.data.data || res.data.logs || [];
+      setLogs(logList);
+      setTotal(res.data.total ?? logList.length);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to load audit logs');
     } finally {

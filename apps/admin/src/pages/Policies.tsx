@@ -34,7 +34,7 @@ export default function Policies() {
       setLoading(true);
       setError('');
       const res = await policyAPI.list(1, 100);
-      setPolicies(res.data.data || []);
+      setPolicies(res.data.data || res.data.policies || []);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to load policies');
     } finally {

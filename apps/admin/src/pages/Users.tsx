@@ -40,8 +40,9 @@ export default function Users() {
       setLoading(true);
       setError('');
       const res = await userAPI.list(page, pageSize);
-      setUsers(res.data.data || []);
-      setTotal(res.data.total || 0);
+      const userList = res.data.data || res.data.users || [];
+      setUsers(userList);
+      setTotal(res.data.total ?? userList.length);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to load users');
     } finally {

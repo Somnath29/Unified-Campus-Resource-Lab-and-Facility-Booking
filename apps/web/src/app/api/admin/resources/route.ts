@@ -35,7 +35,7 @@ export const GET = withErrorHandling(async (request: Request) => {
     }),
   ]);
 
-  return ok({ resources, total, page, limit, totalPages: Math.ceil(total / limit) });
+  return ok({ data: resources, resources, total, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
 export const POST = withErrorHandling(async (request: Request) => {

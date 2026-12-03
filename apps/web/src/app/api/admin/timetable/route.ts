@@ -35,6 +35,7 @@ export const GET = withErrorHandling(async (request: Request) => {
   ]);
 
   return ok({
+    data: entries,
     entries,
     total,
     page,

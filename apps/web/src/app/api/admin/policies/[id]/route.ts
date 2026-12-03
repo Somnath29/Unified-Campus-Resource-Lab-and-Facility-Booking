@@ -23,8 +23,13 @@ export const PUT = withErrorHandling(
     const { id } = params;
     const data = await request.json().catch(() => ({}));
 
+    const existing = await prisma.departmentPolicy.findFirst({
+      where: { OR: [{ id }, { department: id }] },
+    });
+    if (!existing) return fail(404, 'Department policy not found.');
+
     const updated = await prisma.departmentPolicy.update({
-      where: { id },
+      where: { id: existing.id },
       data: {
         maxAdvanceDays: data.maxAdvanceDays ? Number(data.maxAdvanceDays) : undefined,
         maxBookingHoursPerWeek: data.maxBookingHoursPerWeek

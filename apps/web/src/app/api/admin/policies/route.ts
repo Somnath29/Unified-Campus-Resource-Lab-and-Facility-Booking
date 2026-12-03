@@ -9,6 +9,12 @@ export const dynamic = 'force-dynamic';
 export const GET = withErrorHandling(async (request: Request) => {
   await requireRole(request, Role.ADMINISTRATOR);
 
-  const policies = await prisma.departmentPolicy.findMany();
-  return ok({ policies });
+  const policies = await prisma.departmentPolicy.findMany({
+    orderBy: { department: 'asc' },
+  });
+  const mapped = policies.map((p) => ({
+    ...p,
+    departmentId: p.department,
+  }));
+  return ok({ data: mapped, policies: mapped, total: mapped.length });
 });

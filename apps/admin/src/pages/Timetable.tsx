@@ -38,7 +38,7 @@ export default function Timetable() {
         timetableAPI.list(1, 50, selectedSemester ? { semester: selectedSemester } : {}),
         timetableAPI.semesters(),
       ]);
-      setSlots(res.data.data || []);
+      setSlots(res.data.data || res.data.entries || []);
       setSemesters(semRes.data.semesters || semRes.data.data || []);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to load timetable');

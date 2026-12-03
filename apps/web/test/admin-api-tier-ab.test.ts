@@ -295,6 +295,51 @@ async function main() {
   assert(importedCount === 1, 'TimetableEntry persisted in database');
   await prisma.timetableEntry.deleteMany({ where: { semester: testSemester } });
 
+  // --- SUITE 8: ADMIN FRONTEND RESPONSE-SHAPE ALIGNMENT ---
+  console.log('\n--- SUITE 8: RESPONSE-SHAPE ALIGNMENT ---');
+  const dashRes = await apiFetch('/api/admin/analytics', {}, adminToken);
+  assert(
+    dashRes.status === 200 &&
+      typeof dashRes.body.utilisation?.utilisation === 'number' &&
+      typeof dashRes.body.utilisation?.booked === 'number' &&
+      typeof dashRes.body.utilisation?.available === 'number' &&
+      typeof dashRes.body.noShowRate?.rate === 'number' &&
+      Array.isArray(dashRes.body.idleResources) &&
+      typeof dashRes.body.quotaUsage === 'object' &&
+      typeof dashRes.body.totalResources === 'number',
+    'GET /api/admin/analytics returns both Dashboard nested shapes and summary counts'
+  );
+
+  const resList = await apiFetch('/api/admin/resources?page=1&limit=10', {}, adminToken);
+  assert(
+    resList.status === 200 && Array.isArray(resList.body.data) && Array.isArray(resList.body.resources),
+    'GET /api/admin/resources returns both data and resources arrays'
+  );
+
+  const usrList = await apiFetch('/api/admin/users?page=1&limit=10', {}, adminToken);
+  assert(
+    usrList.status === 200 && Array.isArray(usrList.body.data) && Array.isArray(usrList.body.users) && typeof usrList.body.total === 'number',
+    'GET /api/admin/users returns data, users, and total'
+  );
+
+  const polList = await apiFetch('/api/admin/policies', {}, adminToken);
+  assert(
+    polList.status === 200 && Array.isArray(polList.body.data) && Array.isArray(polList.body.policies),
+    'GET /api/admin/policies returns both data and policies arrays'
+  );
+
+  const ttList = await apiFetch('/api/admin/timetable?page=1&pageSize=10', {}, adminToken);
+  assert(
+    ttList.status === 200 && Array.isArray(ttList.body.data) && Array.isArray(ttList.body.entries),
+    'GET /api/admin/timetable returns both data and entries arrays'
+  );
+
+  const logsList = await apiFetch('/api/admin/analytics/audit-logs?page=1&pageSize=10', {}, adminToken);
+  assert(
+    logsList.status === 200 && Array.isArray(logsList.body.data) && Array.isArray(logsList.body.logs),
+    'GET /api/admin/analytics/audit-logs returns both data and logs arrays'
+  );
+
   console.log('\n======================================================');
   console.log(`🎉 ADMIN TIER A & B TESTS COMPLETED: ${passed} passed, ${failed} failed`);
   console.log('======================================================\n');

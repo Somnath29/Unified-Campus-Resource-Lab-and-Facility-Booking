@@ -72,9 +72,10 @@ export default function Resources() {
         resourceAPI.list(page, pageSize),
         resourceAPI.listBlackouts(),
       ]);
-      setResources(res.data.data || []);
-      setTotal(res.data.total || 0);
-      setBlackouts(blkRes.data.data || []);
+      const resList = res.data.data || res.data.resources || [];
+      setResources(resList);
+      setTotal(res.data.total ?? resList.length);
+      setBlackouts(blkRes.data.data || blkRes.data.blackouts || []);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to load resources');
     } finally {
