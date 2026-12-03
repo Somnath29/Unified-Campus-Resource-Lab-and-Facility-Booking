@@ -1,6 +1,11 @@
 import { prisma } from '@/lib/prisma';
 import { BookingStatus, Role, ResourceCategory, PriorityLevel } from '@prisma/client';
 import { AuthenticatedUser } from '@/lib/auth';
+import {
+  getDayOfWeekInKolkata,
+  getTimeStringInKolkata,
+  validateOperatingHours,
+} from '@/lib/timezone';
 import crypto from 'crypto';
 
 export class ApprovalError extends Error {
@@ -9,6 +14,7 @@ export class ApprovalError extends Error {
 
   constructor(message: string, statusCode: number = 400, details?: any) {
     super(message);
+    this.name = 'ApprovalError';
     this.statusCode = statusCode;
     this.details = details;
     Object.setPrototypeOf(this, ApprovalError.prototype);
@@ -111,28 +117,7 @@ function isWithinOperatingHours(operatingHours: string, start: Date, end: Date):
     return true; // Flexible or custom hours
   }
 
-  try {
-    const parts = operatingHours.split('-').map((s) => s.trim());
-    if (parts.length !== 2) return true;
-
-    const parseTime = (timeStr: string) => {
-      const [time, modifier] = timeStr.split(' ');
-      let [hours, minutes] = time.split(':').map(Number);
-      if (modifier === 'PM' && hours < 12) hours += 12;
-      if (modifier === 'AM' && hours === 12) hours = 0;
-      return hours * 60 + (minutes || 0);
-    };
-
-    const openMin = parseTime(parts[0]);
-    const closeMin = parseTime(parts[1]);
-
-    const startMin = start.getHours() * 60 + start.getMinutes();
-    const endMin = end.getHours() * 60 + end.getMinutes();
-
-    return startMin >= openMin && endMin <= closeMin;
-  } catch {
-    return true;
-  }
+  return validateOperatingHours(start, end, operatingHours).valid;
 }
 
 /**
@@ -340,10 +325,10 @@ export async function processApprovalAction(params: ApprovalActionParams) {
         );
       }
 
-      // 4. Validate academic timetable clashes
-      const dayOfWeek = booking.startTime.getDay();
-      const startHM = `${String(booking.startTime.getHours()).padStart(2, '0')}:${String(booking.startTime.getMinutes()).padStart(2, '0')}`;
-      const endHM = `${String(booking.endTime.getHours()).padStart(2, '0')}:${String(booking.endTime.getMinutes()).padStart(2, '0')}`;
+      // 4. Validate academic timetable clashes (in Asia/Kolkata)
+      const dayOfWeek = getDayOfWeekInKolkata(booking.startTime);
+      const startHM = getTimeStringInKolkata(booking.startTime);
+      const endHM = getTimeStringInKolkata(booking.endTime);
 
       const timetableClash = await tx.timetableEntry.findFirst({
         where: {
@@ -671,9 +656,9 @@ export async function processApprovalAction(params: ApprovalActionParams) {
       }
 
       // 5. Timetable Conflict Check
-      const dayOfWeek = targetStart.getDay();
-      const startHM = `${String(targetStart.getHours()).padStart(2, '0')}:${String(targetStart.getMinutes()).padStart(2, '0')}`;
-      const endHM = `${String(targetEnd.getHours()).padStart(2, '0')}:${String(targetEnd.getMinutes()).padStart(2, '0')}`;
+      const dayOfWeek = getDayOfWeekInKolkata(targetStart);
+      const startHM = getTimeStringInKolkata(targetStart);
+      const endHM = getTimeStringInKolkata(targetEnd);
 
       const timetableClash = await tx.timetableEntry.findFirst({
         where: {
