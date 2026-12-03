@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
 import { resourceAPI } from '../lib/api';
+import {
+  INITIAL_RESOURCE_FORM,
+  RESOURCE_CATEGORIES,
+  ResourceFormState,
+  validateAndBuildResourcePayload,
+} from '../lib/resourceForm';
 import PageHeader from '../components/PageHeader';
 import { Plus, Edit, Trash2, AlertCircle, Wrench, CalendarOff, Upload, Download, Eye } from 'lucide-react';
 
@@ -20,12 +26,19 @@ interface BlackoutPeriod {
 
 interface Resource {
   id: string;
+  code?: string;
   name: string;
   description?: string;
   capacity?: number;
   category?: string;
   status?: string;
+  building?: string;
+  floor?: string;
   department?: string;
+  operatingHours?: string;
+  requiresApproval?: boolean;
+  amenities?: string[];
+  isUnderMaintenance?: boolean;
   maintenanceWindows?: MaintenanceWindow[];
   deletedAt?: string;
 }
@@ -40,14 +53,8 @@ export default function Resources() {
   const [pageSize] = useState(10);
   const [total, setTotal] = useState(0);
   const [showForm, setShowForm] = useState(false);
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    category: 'CLASSROOM',
-    capacity: '',
-    status: 'AVAILABLE',
-    department: '',
-  });
+  const [formData, setFormData] = useState<ResourceFormState>(INITIAL_RESOURCE_FORM);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedResource, setSelectedResource] = useState<Resource | null>(null);
   const [maintForm, setMaintForm] = useState({ startTime: '2026-11-28T09:00', endTime: '2026-11-28T17:00', reason: '' });
@@ -85,13 +92,18 @@ export default function Resources() {
 
   const handleCreateResource = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validation = validateAndBuildResourcePayload(formData);
+    if (!validation.ok) {
+      setFieldErrors(validation.errors);
+      setError(validation.message);
+      return;
+    }
+
     try {
       setError('');
-      await resourceAPI.create({
-        ...formData,
-        capacity: formData.capacity ? parseInt(formData.capacity) : undefined,
-      });
-      setFormData({ name: '', description: '', category: 'CLASSROOM', capacity: '', status: 'AVAILABLE', department: '' });
+      setFieldErrors({});
+      await resourceAPI.create(validation.data);
+      setFormData(INITIAL_RESOURCE_FORM);
       setShowForm(false);
       setEditingId(null);
       setSuccess('Resource created successfully');
@@ -105,13 +117,18 @@ export default function Resources() {
   const handleUpdateResource = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingId) return;
+    const validation = validateAndBuildResourcePayload(formData);
+    if (!validation.ok) {
+      setFieldErrors(validation.errors);
+      setError(validation.message);
+      return;
+    }
+
     try {
       setError('');
-      await resourceAPI.update(editingId, {
-        ...formData,
-        capacity: formData.capacity ? parseInt(formData.capacity) : undefined,
-      });
-      setFormData({ name: '', description: '', category: 'CLASSROOM', capacity: '', status: 'AVAILABLE', department: '' });
+      setFieldErrors({});
+      await resourceAPI.update(editingId, validation.data);
+      setFormData(INITIAL_RESOURCE_FORM);
       setShowForm(false);
       setEditingId(null);
       setSuccess('Resource updated successfully');
@@ -252,13 +269,18 @@ export default function Resources() {
 
   const handleEdit = (resource: Resource) => {
     setFormData({
+      code: resource.code || '',
       name: resource.name || '',
-      description: resource.description || '',
       category: resource.category || 'CLASSROOM',
-      capacity: resource.capacity?.toString() || '',
-      status: resource.status || 'AVAILABLE',
+      building: resource.building || '',
+      floor: resource.floor || '',
       department: resource.department || '',
+      capacity: resource.capacity?.toString() || '30',
+      operatingHours: resource.operatingHours || '08:00 AM - 08:00 PM',
+      requiresApproval: Boolean(resource.requiresApproval),
+      amenities: Array.isArray(resource.amenities) ? resource.amenities.join(', ') : '',
     });
+    setFieldErrors({});
     setEditingId(resource.id);
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -298,7 +320,16 @@ export default function Resources() {
               <Download size={14} />
               Export CSV
             </button>
-            <button onClick={() => { setShowForm(true); setEditingId(null); }} className="btn btn-primary">
+            <button
+              onClick={() => {
+                setFormData(INITIAL_RESOURCE_FORM);
+                setFieldErrors({});
+                setError('');
+                setEditingId(null);
+                setShowForm(true);
+              }}
+              className="btn btn-primary"
+            >
               <Plus size={15} />
               Add Resource
             </button>
@@ -323,10 +354,11 @@ export default function Resources() {
               onChange={(e) => setCategoryFilter(e.target.value)}
             >
               <option value="">All Categories</option>
-              <option value="CLASSROOM">Classroom</option>
-              <option value="LAB">Lab</option>
-              <option value="VEHICLE">Vehicle</option>
-              <option value="EQUIPMENT">Equipment</option>
+              {RESOURCE_CATEGORIES.map((cat) => (
+                <option key={cat.value} value={cat.value}>
+                  {cat.label}
+                </option>
+              ))}
             </select>
             <select
               className="input"
@@ -515,53 +547,165 @@ export default function Resources() {
           </h3>
           <form onSubmit={editingId ? handleUpdateResource : handleCreateResource} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <input
-                type="text"
-                placeholder="Resource Name"
-                className="input"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                required
-              />
-              <select
-                className="input"
-                value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-              >
-                <option value="CLASSROOM">Classroom</option>
-                <option value="LAB">Lab</option>
-                <option value="VEHICLE">Vehicle</option>
-                <option value="EQUIPMENT">Equipment</option>
-              </select>
-              <input
-                type="text"
-                placeholder="Description"
-                className="input"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              />
-              <input
-                type="number"
-                placeholder="Capacity"
-                className="input"
-                value={formData.capacity}
-                onChange={(e) => setFormData({ ...formData, capacity: e.target.value })}
-              />
-              <select
-                className="input"
-                value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-              >
-                <option value="AVAILABLE">Available</option>
-                <option value="MAINTENANCE">Maintenance</option>
-              </select>
-              <input
-                type="text"
-                placeholder="Department"
-                className="input"
-                value={formData.department}
-                onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-              />
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="resource-code">
+                  Resource Code <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="resource-code"
+                  type="text"
+                  placeholder="e.g., CSE-CR-204"
+                  className="input"
+                  value={formData.code}
+                  onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                  required
+                />
+                {fieldErrors.code && <p className="mt-1 text-xs text-red-600">{fieldErrors.code}</p>}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="resource-name">
+                  Resource Name <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="resource-name"
+                  type="text"
+                  placeholder="e.g., CSE Classroom 204"
+                  className="input"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  required
+                />
+                {fieldErrors.name && <p className="mt-1 text-xs text-red-600">{fieldErrors.name}</p>}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="resource-category">
+                  Category <span className="text-red-500">*</span>
+                </label>
+                <select
+                  id="resource-category"
+                  className="input"
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  required
+                >
+                  {RESOURCE_CATEGORIES.map((cat) => (
+                    <option key={cat.value} value={cat.value}>
+                      {cat.label}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.category && <p className="mt-1 text-xs text-red-600">{fieldErrors.category}</p>}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="resource-building">
+                  Building <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="resource-building"
+                  type="text"
+                  placeholder="e.g., CSE Block 34"
+                  className="input"
+                  value={formData.building}
+                  onChange={(e) => setFormData({ ...formData, building: e.target.value })}
+                  required
+                />
+                {fieldErrors.building && <p className="mt-1 text-xs text-red-600">{fieldErrors.building}</p>}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="resource-floor">
+                  Floor (Optional)
+                </label>
+                <input
+                  id="resource-floor"
+                  type="text"
+                  placeholder="e.g., 2nd Floor"
+                  className="input"
+                  value={formData.floor}
+                  onChange={(e) => setFormData({ ...formData, floor: e.target.value })}
+                />
+                {fieldErrors.floor && <p className="mt-1 text-xs text-red-600">{fieldErrors.floor}</p>}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="resource-department">
+                  Department
+                </label>
+                <input
+                  id="resource-department"
+                  type="text"
+                  placeholder="e.g., School of Computer Science & Engineering"
+                  className="input"
+                  value={formData.department}
+                  onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                />
+                {fieldErrors.department && <p className="mt-1 text-xs text-red-600">{fieldErrors.department}</p>}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="resource-capacity">
+                  Capacity <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="resource-capacity"
+                  type="number"
+                  min={1}
+                  step={1}
+                  placeholder="e.g., 60"
+                  className="input"
+                  value={formData.capacity}
+                  onChange={(e) => setFormData({ ...formData, capacity: e.target.value })}
+                  required
+                />
+                {fieldErrors.capacity && <p className="mt-1 text-xs text-red-600">{fieldErrors.capacity}</p>}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="resource-operating-hours">
+                  Operating Hours
+                </label>
+                <input
+                  id="resource-operating-hours"
+                  type="text"
+                  placeholder="08:00 AM - 08:00 PM"
+                  className="input"
+                  value={formData.operatingHours}
+                  onChange={(e) => setFormData({ ...formData, operatingHours: e.target.value })}
+                />
+                {fieldErrors.operatingHours && (
+                  <p className="mt-1 text-xs text-red-600">{fieldErrors.operatingHours}</p>
+                )}
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor="resource-amenities">
+                  Amenities (Optional, comma-separated)
+                </label>
+                <input
+                  id="resource-amenities"
+                  type="text"
+                  placeholder="e.g., Projector, Smart Board, AC, Whiteboard"
+                  className="input"
+                  value={formData.amenities}
+                  onChange={(e) => setFormData({ ...formData, amenities: e.target.value })}
+                />
+              </div>
+
+              <div className="md:col-span-2 flex items-center gap-2 pt-1">
+                <input
+                  id="resource-requires-approval"
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                  checked={formData.requiresApproval}
+                  onChange={(e) => setFormData({ ...formData, requiresApproval: e.target.checked })}
+                />
+                <label htmlFor="resource-requires-approval" className="text-sm text-gray-700">
+                  Requires Approval before booking confirmation
+                </label>
+              </div>
             </div>
             <div className="flex gap-2">
               <button type="submit" className="btn btn-primary">
@@ -569,7 +713,11 @@ export default function Resources() {
               </button>
               <button
                 type="button"
-                onClick={() => { setShowForm(false); setEditingId(null); }}
+                onClick={() => {
+                  setShowForm(false);
+                  setEditingId(null);
+                  setFieldErrors({});
+                }}
                 className="btn btn-secondary"
               >
                 Cancel
