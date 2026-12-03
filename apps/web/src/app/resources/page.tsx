@@ -47,12 +47,12 @@ import { formatKolkataTimeRange } from '@/lib/timezone';
 const CATEGORIES: { label: string; value: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { label: 'All Categories', value: 'ALL', icon: Layers },
   { label: 'Classrooms', value: 'CLASSROOM', icon: Building },
-  { label: 'Labs', value: 'LABORATORY', icon: Laptop },
-  { label: 'Seminar Halls', value: 'SEMINAR_HALL', icon: Tv },
-  { label: 'Auditoriums', value: 'AUDITORIUM', icon: Users },
-  { label: 'Sports', value: 'SPORTS_FACILITY', icon: Activity },
-  { label: 'Equipment', value: 'EQUIPMENT', icon: Sparkles },
+  { label: 'Labs', value: 'LAB', icon: Laptop },
+  { label: 'Seminar Halls & Auditoriums', value: 'SEMINAR_HALL', icon: Tv },
   { label: 'Meeting Rooms', value: 'MEETING_ROOM', icon: Users },
+  { label: 'Sports', value: 'SPORTS', icon: Activity },
+  { label: 'Equipment', value: 'EQUIPMENT', icon: Sparkles },
+  { label: 'Vehicles', value: 'VEHICLE', icon: Car },
 ];
 
 const AMENITY_OPTIONS = [

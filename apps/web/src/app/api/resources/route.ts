@@ -87,12 +87,19 @@ export const GET = withErrorHandling(async (request: Request) => {
     deletedAt: null, // Always exclude soft-deleted records
   };
 
-  const category = searchParams.get('category');
-  if (category && category !== 'ALL') {
-    if (!Object.values(ResourceCategory).includes(category as ResourceCategory)) {
-      return fail(400, `Invalid category '${category}'.`);
+  const CATEGORY_ALIASES: Record<string, ResourceCategory> = {
+    LABORATORY: ResourceCategory.LAB,
+    SPORTS_FACILITY: ResourceCategory.SPORTS,
+    AUDITORIUM: ResourceCategory.SEMINAR_HALL,
+  };
+
+  const categoryRaw = searchParams.get('category');
+  if (categoryRaw && categoryRaw !== 'ALL') {
+    const normalizedCategory = CATEGORY_ALIASES[categoryRaw] || categoryRaw;
+    if (!Object.values(ResourceCategory).includes(normalizedCategory as ResourceCategory)) {
+      return fail(400, `Invalid category '${categoryRaw}'.`);
     }
-    where.category = category as ResourceCategory;
+    where.category = normalizedCategory as ResourceCategory;
   }
 
   const building = searchParams.get('building');
