@@ -16,6 +16,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { api } from '@/lib/api';
 import { UserRole } from '@lpu/shared';
 
 export default function LoginPage() {
@@ -33,8 +34,30 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [isResending, setIsResending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
+
+  const handleResendVerification = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setErrorMsg('Please enter your @lpu.in email address first.');
+      return;
+    }
+    setIsResending(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.auth.resendVerification(trimmedEmail);
+      setVerificationNotice(
+        res.message ||
+          'If an unverified @lpu.in account exists for this email, a new verification link has been sent.'
+      );
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to resend verification email.');
+    } finally {
+      setIsResending(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -194,16 +217,36 @@ export default function LoginPage() {
           {verificationNotice && (
             <div
               role="status"
-              className="mb-4 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-medium"
+              className="mb-4 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-medium space-y-2"
             >
-              {verificationNotice}
+              <p>{verificationNotice}</p>
+              {email.trim() && (
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={isResending}
+                  className="text-xs font-bold text-emerald-900 underline hover:no-underline disabled:opacity-50"
+                >
+                  {isResending ? 'Sending...' : 'Resend verification email'}
+                </button>
+              )}
             </div>
           )}
 
           {/* Error Message */}
           {errorMsg && (
-            <div role="alert" className="mb-4 p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
-              {errorMsg}
+            <div role="alert" className="mb-4 p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 space-y-2">
+              <p>{errorMsg}</p>
+              {errorMsg.toLowerCase().includes('verif') && (
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={isResending}
+                  className="text-xs font-bold text-red-800 underline hover:no-underline disabled:opacity-50"
+                >
+                  {isResending ? 'Sending...' : 'Resend verification email'}
+                </button>
+              )}
             </div>
           )}
 

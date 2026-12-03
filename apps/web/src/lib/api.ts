@@ -63,6 +63,11 @@ export const api = {
   auth: {
     login: (body: any) => apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
     register: (body: any) => apiRequest('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+    resendVerification: (email: string) =>
+      apiRequest<{ sent: boolean; message: string }>('/auth/resend-verification', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }),
     demoLogin: (role: string) => apiRequest('/auth/demo-login', { method: 'POST', body: JSON.stringify({ role }) }),
     me: () => apiRequest('/auth/me'),
     logout: () => apiRequest('/auth/logout', { method: 'POST' }),

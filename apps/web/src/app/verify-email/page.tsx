@@ -10,7 +10,34 @@ function VerifyEmailContent() {
   const token = searchParams.get('token') || '';
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [message, setMessage] = useState('Verifying your university email...');
+  const [resendEmail, setResendEmail] = useState('');
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
+  const [isResending, setIsResending] = useState(false);
   const hasTriggeredRef = useRef(false);
+
+  const handleResend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resendEmail.trim()) return;
+    setIsResending(true);
+    setResendStatus(null);
+    try {
+      const res = await fetch('/api/auth/resend-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resendEmail.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setResendStatus(
+        data.message ||
+          data.error ||
+          'If an unverified @lpu.in account exists for this email, a new verification link has been sent.'
+      );
+    } catch {
+      setResendStatus('Unable to resend verification email right now.');
+    } finally {
+      setIsResending(false);
+    }
+  };
 
   useEffect(() => {
     if (!token) {
@@ -68,6 +95,29 @@ function VerifyEmailContent() {
             <AlertTriangle className="w-12 h-12 text-red-600 mx-auto" />
             <h1 className="text-xl font-extrabold text-[#292929]">Verification Failed</h1>
             <p className="text-sm text-red-700">{message}</p>
+            <form onSubmit={handleResend} className="pt-2 space-y-2 text-left">
+              <label className="block text-xs font-bold text-gray-700">
+                Request a new verification link
+              </label>
+              <input
+                type="email"
+                required
+                value={resendEmail}
+                onChange={(e) => setResendEmail(e.target.value)}
+                placeholder="yourname@lpu.in"
+                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#F58220]"
+              />
+              <button
+                type="submit"
+                disabled={isResending}
+                className="w-full py-2.5 bg-[#F58220] hover:bg-[#E06D0C] disabled:opacity-50 text-white font-bold rounded-xl text-sm transition"
+              >
+                {isResending ? 'Sending...' : 'Resend Verification Email'}
+              </button>
+              {resendStatus && (
+                <p className="text-xs text-emerald-700 font-medium">{resendStatus}</p>
+              )}
+            </form>
             <Link
               href="/login"
               className="inline-block w-full py-3 bg-[#292929] hover:bg-black text-white font-bold rounded-xl text-sm transition"

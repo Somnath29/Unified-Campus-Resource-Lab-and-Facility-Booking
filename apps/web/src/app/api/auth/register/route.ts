@@ -72,6 +72,10 @@ export const POST = withErrorHandling(async (request: Request) => {
     text: textBody,
   });
 
+  if (!sendRes.accepted) {
+    console.error('[EmailService] Registration verification failed:', sendRes.error);
+  }
+
   // Record delivery in NotificationDelivery outbox
   await prisma.notificationDelivery.create({
     data: {
@@ -81,6 +85,7 @@ export const POST = withErrorHandling(async (request: Request) => {
       status: sendRes.accepted ? DeliveryStatus.SENT : DeliveryStatus.FAILED,
       attemptCount: 1,
       sentAt: sendRes.accepted ? new Date() : null,
+      lastError: sendRes.accepted ? null : (sendRes.error ?? 'Unknown email transport error'),
       recipientEmail: user.email,
       subject,
       htmlBody,
