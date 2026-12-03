@@ -4,6 +4,8 @@ import {
   INITIAL_RESOURCE_FORM,
   RESOURCE_CATEGORIES,
   ResourceFormState,
+  getResourceStatus,
+  matchesResourceStatusFilter,
   validateAndBuildResourcePayload,
 } from '../lib/resourceForm';
 import PageHeader from '../components/PageHeader';
@@ -38,9 +40,10 @@ interface Resource {
   operatingHours?: string;
   requiresApproval?: boolean;
   amenities?: string[];
+  isAvailableNow?: boolean;
   isUnderMaintenance?: boolean;
   maintenanceWindows?: MaintenanceWindow[];
-  deletedAt?: string;
+  deletedAt?: string | null;
 }
 
 export default function Resources() {
@@ -291,10 +294,7 @@ export default function Resources() {
       resource.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (resource.description && resource.description.toLowerCase().includes(searchTerm.toLowerCase()));
     const matchesCategory = categoryFilter === '' || resource.category === categoryFilter;
-    const matchesStatus =
-      statusFilter === 'all' ||
-      (statusFilter === 'available' && resource.status === 'AVAILABLE') ||
-      (statusFilter === 'maintenance' && resource.status === 'MAINTENANCE');
+    const matchesStatus = matchesResourceStatusFilter(resource, statusFilter);
     return matchesSearch && matchesCategory && matchesStatus;
   });
 
@@ -747,7 +747,9 @@ export default function Resources() {
                 </tr>
               </thead>
               <tbody>
-                {filteredResources.slice((page - 1) * pageSize, page * pageSize).map((resource) => (
+                {filteredResources.slice((page - 1) * pageSize, page * pageSize).map((resource) => {
+                  const status = getResourceStatus(resource);
+                  return (
                   <tr key={resource.id} className={resource.deletedAt ? 'opacity-50' : ''}>
                     <td className="table-cell font-medium">{resource.name}</td>
                     <td className="table-cell">
@@ -755,8 +757,8 @@ export default function Resources() {
                     </td>
                     <td className="table-cell">{resource.capacity || '-'}</td>
                     <td className="table-cell">
-                      <span className={`badge ${resource.status === 'AVAILABLE' ? 'badge-success' : 'badge-warning'}`}>
-                        {resource.status || 'Unknown'}
+                      <span className={`badge ${status === 'AVAILABLE' ? 'badge-success' : 'badge-warning'}`}>
+                        {status}
                       </span>
                     </td>
                     <td className="table-cell">
@@ -794,7 +796,8 @@ export default function Resources() {
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

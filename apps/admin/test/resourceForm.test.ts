@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   INITIAL_RESOURCE_FORM,
   RESOURCE_CATEGORIES,
+  getResourceStatus,
+  matchesResourceStatusFilter,
   parseAmenities,
   validateAndBuildResourcePayload,
 } from '../src/lib/resourceForm';
@@ -117,4 +119,80 @@ test('parseAmenities trims, drops empty entries, and deduplicates', () => {
     'WiFi 6',
   ]);
   assert.deepEqual(parseAmenities('   '), []);
+});
+
+test('getResourceStatus follows exact priority for all five status cases', () => {
+  // 1. Existing resource.status takes highest priority
+  assert.equal(
+    getResourceStatus({
+      status: 'CUSTOM_STATUS',
+      deletedAt: '2026-12-03T00:00:00Z',
+      isUnderMaintenance: true,
+      isAvailableNow: false,
+    }),
+    'CUSTOM_STATUS'
+  );
+
+  // 2. DELETED if deletedAt is set
+  assert.equal(
+    getResourceStatus({
+      deletedAt: '2026-12-03T00:00:00Z',
+      isUnderMaintenance: true,
+      isAvailableNow: false,
+    }),
+    'DELETED'
+  );
+
+  // 3. MAINTENANCE if isUnderMaintenance is true
+  assert.equal(
+    getResourceStatus({
+      deletedAt: null,
+      isUnderMaintenance: true,
+      isAvailableNow: false,
+    }),
+    'MAINTENANCE'
+  );
+
+  // 4. UNAVAILABLE if isAvailableNow is false
+  assert.equal(
+    getResourceStatus({
+      deletedAt: null,
+      isUnderMaintenance: false,
+      isAvailableNow: false,
+    }),
+    'UNAVAILABLE'
+  );
+
+  // 5. AVAILABLE otherwise (including CSE-CR-204 DB shape)
+  assert.equal(
+    getResourceStatus({
+      deletedAt: null,
+      isUnderMaintenance: false,
+      isAvailableNow: true,
+    }),
+    'AVAILABLE'
+  );
+  assert.equal(getResourceStatus({}), 'AVAILABLE');
+});
+
+test('matchesResourceStatusFilter filters consistently using derived status', () => {
+  const available = { isAvailableNow: true, isUnderMaintenance: false, deletedAt: null };
+  const maintenance = { isAvailableNow: true, isUnderMaintenance: true, deletedAt: null };
+  const unavailable = { isAvailableNow: false, isUnderMaintenance: false, deletedAt: null };
+  const deleted = { isAvailableNow: true, isUnderMaintenance: false, deletedAt: '2026-12-03T00:00:00Z' };
+
+  assert.equal(matchesResourceStatusFilter(available, 'all'), true);
+  assert.equal(matchesResourceStatusFilter(maintenance, 'all'), true);
+  assert.equal(matchesResourceStatusFilter(unavailable, 'all'), true);
+  assert.equal(matchesResourceStatusFilter(deleted, 'all'), true);
+
+  assert.equal(matchesResourceStatusFilter(available, 'available'), true);
+  assert.equal(matchesResourceStatusFilter(maintenance, 'available'), false);
+  assert.equal(matchesResourceStatusFilter(unavailable, 'available'), false);
+  assert.equal(matchesResourceStatusFilter(deleted, 'available'), false);
+
+  assert.equal(matchesResourceStatusFilter(available, 'maintenance'), false);
+  assert.equal(matchesResourceStatusFilter(maintenance, 'maintenance'), true);
+  assert.equal(matchesResourceStatusFilter(unavailable, 'maintenance'), false);
+  assert.equal(matchesResourceStatusFilter(deleted, 'maintenance'), false);
 });

@@ -141,3 +141,29 @@ export function validateAndBuildResourcePayload(form: ResourceFormState): Valida
 
   return { ok: true, data: payload };
 }
+
+export interface ResourceStatusInput {
+  status?: string | null;
+  deletedAt?: string | Date | null;
+  isUnderMaintenance?: boolean | null;
+  isAvailableNow?: boolean | null;
+}
+
+export function getResourceStatus(resource: ResourceStatusInput): string {
+  if (resource.status) return resource.status;
+  if (resource.deletedAt) return 'DELETED';
+  if (resource.isUnderMaintenance) return 'MAINTENANCE';
+  if (resource.isAvailableNow === false) return 'UNAVAILABLE';
+  return 'AVAILABLE';
+}
+
+export function matchesResourceStatusFilter(
+  resource: ResourceStatusInput,
+  statusFilter: string
+): boolean {
+  if (statusFilter === 'all') return true;
+  const status = getResourceStatus(resource);
+  if (statusFilter === 'available') return status === 'AVAILABLE';
+  if (statusFilter === 'maintenance') return status === 'MAINTENANCE';
+  return true;
+}
