@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { api } from '@/lib/api';
 import {
   Home,
   Search,
@@ -26,10 +27,54 @@ interface SidebarProps {
   unreadNotificationsCount?: number;
 }
 
-export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount = 3 }: SidebarProps) {
+export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount }: SidebarProps) {
   const pathname = usePathname();
   const { user, logout, demoLogin } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [fetchedUnreadCount, setFetchedUnreadCount] = useState<number>(0);
+
+  const loadUnreadCount = useCallback(async () => {
+    if (!user || unreadNotificationsCount !== undefined) return;
+    try {
+      const res = await api.notifications.unreadCount();
+      setFetchedUnreadCount(res.unreadCount || 0);
+    } catch {
+      // Preserve last known count on transient network error
+    }
+  }, [user, unreadNotificationsCount]);
+
+  useEffect(() => {
+    if (!user) {
+      setFetchedUnreadCount(0);
+      return;
+    }
+    if (unreadNotificationsCount !== undefined) return;
+    loadUnreadCount();
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadUnreadCount();
+      }
+    }, 30_000);
+
+    const handleUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ unreadCount?: number }>).detail;
+      if (typeof detail?.unreadCount === 'number') {
+        setFetchedUnreadCount(Math.max(0, detail.unreadCount));
+      } else {
+        loadUnreadCount();
+      }
+    };
+
+    window.addEventListener('lpu:notifications-updated', handleUpdated);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('lpu:notifications-updated', handleUpdated);
+    };
+  }, [user, unreadNotificationsCount, pathname, loadUnreadCount]);
+
+  const effectiveUnreadCount =
+    unreadNotificationsCount !== undefined ? unreadNotificationsCount : fetchedUnreadCount;
 
   useEffect(() => {
     const handler = () => setMobileOpen((prev) => !prev);
@@ -67,7 +112,7 @@ export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount = 
       name: 'Notifications',
       href: '/notifications',
       icon: Bell,
-      badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
+      badge: effectiveUnreadCount > 0 ? effectiveUnreadCount : undefined,
     },
     { name: 'Profile', href: '/profile', icon: User },
   ];

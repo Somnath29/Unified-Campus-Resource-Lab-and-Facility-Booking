@@ -33,7 +33,11 @@ export function Navbar() {
   }, [user]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
     loadNotifications();
 
     const intervalId = setInterval(() => {
@@ -48,10 +52,20 @@ export function Navbar() {
       }
     };
 
+    const handleNotificationsUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ unreadCount?: number }>).detail;
+      if (typeof detail?.unreadCount === 'number') {
+        setUnreadCount(Math.max(0, detail.unreadCount));
+      }
+      loadNotifications();
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('lpu:notifications-updated', handleNotificationsUpdated);
     return () => {
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('lpu:notifications-updated', handleNotificationsUpdated);
     };
   }, [user, loadNotifications]);
 
@@ -60,7 +74,13 @@ export function Navbar() {
       try {
         await api.notifications.markRead(n.id);
         setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
-        setUnreadCount((c) => Math.max(0, c - 1));
+        setUnreadCount((c) => {
+          const next = Math.max(0, c - 1);
+          window.dispatchEvent(
+            new CustomEvent('lpu:notifications-updated', { detail: { unreadCount: next } })
+          );
+          return next;
+        });
       } catch {}
     }
     setIsDropdownOpen(false);
@@ -91,6 +111,9 @@ export function Navbar() {
       await api.notifications.markAllRead();
       setUnreadCount(0);
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      window.dispatchEvent(
+        new CustomEvent('lpu:notifications-updated', { detail: { unreadCount: 0 } })
+      );
     } catch (err) {
       console.error(err);
     }

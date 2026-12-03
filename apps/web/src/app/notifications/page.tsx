@@ -55,6 +55,9 @@ export default function NotificationsPage() {
       await api.notifications.markAllRead();
       setUnreadCount(0);
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      window.dispatchEvent(
+        new CustomEvent('lpu:notifications-updated', { detail: { unreadCount: 0 } })
+      );
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to mark all as read.');
     }
@@ -66,7 +69,13 @@ export default function NotificationsPage() {
       setNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, read: true } : n))
       );
-      setUnreadCount((c) => Math.max(0, c - 1));
+      setUnreadCount((c) => {
+        const next = Math.max(0, c - 1);
+        window.dispatchEvent(
+          new CustomEvent('lpu:notifications-updated', { detail: { unreadCount: next } })
+        );
+        return next;
+      });
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to mark notification as read.');
     }
@@ -77,7 +86,13 @@ export default function NotificationsPage() {
       await api.notifications.delete(id);
       setNotifications((prev) => prev.filter((n) => n.id !== id));
       if (!wasRead) {
-        setUnreadCount((c) => Math.max(0, c - 1));
+        setUnreadCount((c) => {
+          const next = Math.max(0, c - 1);
+          window.dispatchEvent(
+            new CustomEvent('lpu:notifications-updated', { detail: { unreadCount: next } })
+          );
+          return next;
+        });
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to delete notification.');
