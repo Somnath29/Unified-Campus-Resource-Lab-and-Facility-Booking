@@ -22,6 +22,7 @@ import { UserRole } from '@lpu/shared';
 export default function LoginPage() {
   const router = useRouter();
   const { login, register, demoLogin } = useAuth();
+  const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
   const [mode, setMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
   const [email, setEmail] = useState('');
@@ -74,7 +75,7 @@ export default function LoginPage() {
           email,
           password,
           name,
-          role,
+          role: 'STUDENT',
           regNo,
           department,
         });
@@ -204,14 +205,26 @@ export default function LoginPage() {
           {/* Header */}
           <div className="mb-6">
             <h2 className="text-2xl font-extrabold text-[#292929] tracking-tight">
-              {mode === 'LOGIN' ? 'Welcome Back' : 'Create Student / Faculty Account'}
+              {mode === 'LOGIN' ? 'Welcome Back' : 'Create Student Account'}
             </h2>
             <p className="text-xs text-gray-500 mt-1">
               {mode === 'LOGIN'
-                ? 'Sign in to LPU Smart Campus with your university email'
+                ? isDemoMode
+                  ? 'Sign in to LPU Smart Campus with your email'
+                  : 'Sign in to LPU Smart Campus with your university email'
                 : 'Join the campus resource and laboratory booking network'}
             </p>
           </div>
+
+          {isDemoMode && (
+            <div
+              role="note"
+              className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 font-semibold flex items-start gap-2"
+            >
+              <Info className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+              <span>Demo Environment — Not connected to official LPU identity services</span>
+            </div>
+          )}
 
           {/* Verification Notice */}
           {verificationNotice && (
@@ -311,14 +324,11 @@ export default function LoginPage() {
                   <div>
                     <label className="block text-xs font-bold text-gray-700 mb-1">Role</label>
                     <select
-                      value={role}
-                      onChange={(e) => setRole(e.target.value as UserRole)}
-                      className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#F58220]/20 focus:border-[#F58220]"
+                      value="STUDENT"
+                      disabled
+                      className="w-full px-3 py-2.5 bg-gray-100 border border-gray-200 rounded-xl text-sm text-gray-700 cursor-not-allowed"
                     >
                       <option value="STUDENT">Student</option>
-                      <option value="FACULTY">Faculty</option>
-                      <option value="DEPARTMENT_APPROVER">Approver</option>
-                      <option value="ADMINISTRATOR">Administrator</option>
                     </select>
                   </div>
                   <div>
@@ -335,9 +345,11 @@ export default function LoginPage() {
               </>
             )}
 
-            {/* University Email */}
+            {/* Email */}
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">University Email</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                {isDemoMode ? 'Email Address' : 'University Email'}
+              </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -345,7 +357,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="yourname@lpu.in"
+                  placeholder={isDemoMode ? 'you@example.com' : 'yourname@lpu.in'}
                   className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#F58220]/20 focus:border-[#F58220] transition"
                 />
               </div>
@@ -431,10 +443,14 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Official Email Notice Callout (Matching Screenshot 2) */}
+          {/* Email Notice Callout */}
           <div className="mt-6 p-3 bg-gray-50 rounded-xl border border-gray-100 flex items-start gap-2.5 text-xs text-gray-500">
             <Info className="w-4 h-4 shrink-0 text-[#F58220] mt-0.5" />
-            <span>Use your official LPU university email (@lpu.in) to access verified academic resources.</span>
+            <span>
+              {isDemoMode
+                ? 'Demo mode active: public sign-ups create Student accounts with personal or university emails.'
+                : 'Use your official LPU university email (@lpu.in) to access verified academic resources.'}
+            </span>
           </div>
         </div>
       </div>

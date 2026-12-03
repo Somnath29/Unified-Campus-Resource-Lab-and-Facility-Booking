@@ -18,6 +18,11 @@ const envSchema = z.object({
     .transform((val) => val === 'true')
     .or(z.boolean())
     .default(false),
+  DEMO_MODE: z
+    .string()
+    .transform((val) => val === 'true')
+    .or(z.boolean())
+    .default(false),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   CANCELLATION_CUTOFF_MINUTES: z.coerce.number().int().nonnegative().default(60),
   APP_URL: z.string().url().default('http://localhost:3000'),

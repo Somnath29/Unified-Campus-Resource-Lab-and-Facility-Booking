@@ -1,8 +1,11 @@
 import crypto from 'crypto';
+import { cookies } from 'next/headers';
 import bcrypt from 'bcryptjs';
-import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { created, fail, withErrorHandling } from '@/lib/api-response';
+import { createSessionAndToken } from '@/lib/auth';
+import { enforceRateLimit, getClientIp } from '@/lib/rate-limit';
+import { buildRegisterSchema } from '@/lib/registration';
 import { Role, DeliveryStatus } from '@prisma/client';
 import { EmailService } from '@/services/emailService';
 import { escapeHtml } from '@/lib/email-templates';
@@ -11,22 +14,17 @@ import env from '@/config/env';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const registerSchema = z.object({
-  email: z.string().email().refine((val) => val.toLowerCase().endsWith('@lpu.in'), {
-    message: 'Registration is restricted to official @lpu.in university emails.',
-  }),
-  password: z.string().min(6, 'Password must be at least 6 characters long.'),
-  name: z.string().min(2, 'Name must be at least 2 characters long.'),
-  role: z.enum(['STUDENT', 'FACULTY']).default('STUDENT'),
-  regNo: z.string().optional(),
-  department: z.string().default('School of Computer Science & Engineering'),
-  designation: z.string().optional(),
-  phone: z.string().optional(),
-});
-
 export const POST = withErrorHandling(async (request: Request) => {
+  const ip = getClientIp(request);
+  await enforceRateLimit({
+    key: `register:ip:${ip}`,
+    maxRequests: 10,
+    windowSeconds: 15 * 60,
+    label: 'registration requests',
+  });
+
   const body = await request.json();
-  const data = registerSchema.parse(body);
+  const data = buildRegisterSchema(env.DEMO_MODE).parse(body);
   const emailLower = data.email.toLowerCase();
 
   const existing = await prisma.user.findUnique({
@@ -34,30 +32,68 @@ export const POST = withErrorHandling(async (request: Request) => {
   });
 
   if (existing) {
-    return fail(409, 'An account with this @lpu.in email already exists.');
+    return fail(
+      409,
+      env.DEMO_MODE
+        ? 'An account with this email already exists.'
+        : 'An account with this @lpu.in email already exists.'
+    );
   }
 
   const passwordHash = await bcrypt.hash(data.password, 10);
-  const verificationToken = crypto.randomBytes(32).toString('hex');
-  const verificationTokenHash = crypto.createHash('sha256').update(verificationToken).digest('hex');
-  const verificationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const isDemoMode = env.DEMO_MODE;
+  const verificationToken = isDemoMode ? null : crypto.randomBytes(32).toString('hex');
+  const verificationTokenHash = verificationToken
+    ? crypto.createHash('sha256').update(verificationToken).digest('hex')
+    : null;
+  const verificationExpiresAt = isDemoMode ? null : new Date(Date.now() + 24 * 60 * 60 * 1000);
 
   const user = await prisma.user.create({
     data: {
       email: emailLower,
       passwordHash,
       name: data.name.trim(),
-      role: data.role as Role,
+      role: Role.STUDENT,
       regNo: data.regNo?.trim(),
       department: data.department,
       designation: data.designation,
       phone: data.phone,
       avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(data.name)}`,
-      emailVerified: false,
+      emailVerified: isDemoMode,
       emailVerificationTokenHash: verificationTokenHash,
       emailVerificationExpiresAt: verificationExpiresAt,
     },
   });
+
+  if (isDemoMode) {
+    const { token } = await createSessionAndToken({
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        tokenVersion: user.tokenVersion,
+      },
+      request,
+    });
+
+    const crossSite = process.env.CROSS_SITE_COOKIES === 'true';
+    cookies().set('token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: crossSite ? 'none' : 'lax',
+      path: '/',
+      maxAge: 7 * 24 * 60 * 60,
+    });
+
+    const { passwordHash: _, ...userWithoutPassword } = user;
+    return created({
+      token,
+      user: userWithoutPassword,
+      requiresEmailVerification: false,
+      demoMode: true,
+      message: 'Demo registration successful! Signed in as Student.',
+    });
+  }
 
   const verifyUrl = `${env.APP_URL.replace(/\/+$/, '')}/verify-email?token=${verificationToken}`;
   const subject = 'Verify your LPU Campus Booking Account';
