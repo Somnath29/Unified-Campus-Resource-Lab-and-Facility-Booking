@@ -42,28 +42,43 @@ export const POST = withErrorHandling(async (request: Request) => {
 
   const passwordHash = await bcrypt.hash(data.password, 10);
   const isDemoMode = env.DEMO_MODE;
-  const verificationToken = isDemoMode ? null : crypto.randomBytes(32).toString('hex');
+  const isFacultyRegistration = data.role === 'FACULTY';
+  const verificationToken =
+    isDemoMode || isFacultyRegistration ? null : crypto.randomBytes(32).toString('hex');
   const verificationTokenHash = verificationToken
     ? crypto.createHash('sha256').update(verificationToken).digest('hex')
     : null;
-  const verificationExpiresAt = isDemoMode ? null : new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const verificationExpiresAt =
+    isDemoMode || isFacultyRegistration ? null : new Date(Date.now() + 24 * 60 * 60 * 1000);
 
   const user = await prisma.user.create({
     data: {
       email: emailLower,
       passwordHash,
       name: data.name.trim(),
-      role: Role.STUDENT,
+      role: isFacultyRegistration ? Role.FACULTY : Role.STUDENT,
       regNo: data.regNo?.trim(),
       department: data.department,
       designation: data.designation,
       phone: data.phone,
       avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(data.name)}`,
-      emailVerified: isDemoMode,
+      isActive: !isFacultyRegistration,
+      emailVerified: isFacultyRegistration ? false : isDemoMode,
       emailVerificationTokenHash: verificationTokenHash,
       emailVerificationExpiresAt: verificationExpiresAt,
     },
   });
+
+  if (isFacultyRegistration) {
+    return created({
+      requiresAdminApproval: true,
+      requiresEmailVerification: false,
+      email: user.email,
+      role: user.role,
+      message:
+        'Faculty registration submitted! Your account is pending administrator verification before you can sign in.',
+    });
+  }
 
   if (isDemoMode) {
     const { token } = await createSessionAndToken({

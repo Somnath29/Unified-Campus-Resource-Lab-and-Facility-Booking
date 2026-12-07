@@ -506,8 +506,20 @@ export class BookingService {
         if (initialStatus === BookingStatus.PENDING) {
           const approvers = await prisma.user.findMany({
             where: {
+              isActive: true,
               role: { in: [Role.DEPARTMENT_APPROVER, Role.ADMINISTRATOR] },
-              department: resource.department,
+              OR: [
+                { department: resource.department },
+                {
+                  approverAssignments: {
+                    some: {
+                      department: {
+                        OR: [{ name: resource.department }, { code: resource.department }],
+                      },
+                    },
+                  },
+                },
+              ],
             },
           });
 

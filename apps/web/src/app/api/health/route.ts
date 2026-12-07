@@ -1,41 +1,58 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { prisma, isTransientDbError, withDbRetry } from '@/lib/prisma';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  const startedAt = Date.now();
+  const dbUrl = process.env.DATABASE_URL;
+  const hasValidDbProtocol =
+    typeof dbUrl === 'string' &&
+    (dbUrl.startsWith('postgresql://') || dbUrl.startsWith('postgres://'));
+
+  if (!hasValidDbProtocol) {
+    return NextResponse.json(
+      {
+        status: 'misconfigured',
+        database: 'disconnected',
+        reason: 'configuration_error',
+        latencyMs: Date.now() - startedAt,
+        timestamp: new Date().toISOString(),
+        service: 'LPU Campus Resource Booking API',
+        version: '1.0.0',
+      },
+      { status: 500 }
+    );
+  }
+
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    await withDbRetry(() => prisma.$queryRaw`SELECT 1`, 3, 1500);
     return NextResponse.json(
       {
         status: 'online',
         database: 'connected',
+        latencyMs: Date.now() - startedAt,
         timestamp: new Date().toISOString(),
         service: 'LPU Campus Resource Booking API',
         version: '1.0.0',
       },
       { status: 200 }
     );
-  } catch {
-    const dbUrl = process.env.DATABASE_URL;
-    const directUrl = process.env.DIRECT_URL;
+  } catch (err: any) {
+    const transient = isTransientDbError(err);
     console.error('[health-diag]', {
-      hasDatabaseUrl: typeof dbUrl === 'string' && dbUrl.length > 0,
-      databaseUrlLength: dbUrl?.length ?? 0,
-      databaseUrlValidProtocol:
-        typeof dbUrl === 'string' &&
-        (dbUrl.startsWith('postgresql://') || dbUrl.startsWith('postgres://')),
-      hasDirectUrl: typeof directUrl === 'string' && directUrl.length > 0,
-      directUrlLength: directUrl?.length ?? 0,
-      directUrlValidProtocol:
-        typeof directUrl === 'string' &&
-        (directUrl.startsWith('postgresql://') || directUrl.startsWith('postgres://')),
+      errorName: err?.name || 'Error',
+      errorCode: err?.code || null,
+      transient,
+      latencyMs: Date.now() - startedAt,
     });
     return NextResponse.json(
       {
-        status: 'degraded',
+        status: transient ? 'degraded' : 'error',
         database: 'disconnected',
+        reason: transient ? 'transient_unavailable' : 'database_error',
+        latencyMs: Date.now() - startedAt,
         timestamp: new Date().toISOString(),
         service: 'LPU Campus Resource Booking API',
         version: '1.0.0',

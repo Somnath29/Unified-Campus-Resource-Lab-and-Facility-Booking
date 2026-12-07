@@ -51,10 +51,18 @@ test('demo mode (DEMO_MODE=true) allows valid personal emails and assigns STUDEN
   assert.equal(invalidEmail.success, false);
 });
 
-test('both normal and demo mode reject FACULTY, DEPARTMENT_APPROVER, and ADMINISTRATOR public registration', () => {
+test('both normal and demo mode allow STUDENT/FACULTY and reject DEPARTMENT_APPROVER and ADMINISTRATOR', () => {
   for (const demoMode of [false, true]) {
     const schema = buildRegisterSchema(demoMode);
-    for (const forbiddenRole of ['FACULTY', 'DEPARTMENT_APPROVER', 'ADMINISTRATOR']) {
+    const facultyRes = schema.safeParse({
+      email: 'faculty@lpu.in',
+      password: 'Password123',
+      name: 'Test Faculty',
+      role: 'FACULTY',
+    });
+    assert.equal(facultyRes.success, true, `Expected FACULTY to be accepted (demoMode=${demoMode})`);
+
+    for (const forbiddenRole of ['DEPARTMENT_APPROVER', 'ADMINISTRATOR']) {
       const res = schema.safeParse({
         email: 'user@lpu.in',
         password: 'Password123',

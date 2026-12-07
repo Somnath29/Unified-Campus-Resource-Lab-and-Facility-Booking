@@ -18,7 +18,10 @@ export const PUT = withErrorHandling(
 
     const user = await prisma.user.update({
       where: { id },
-      data: { isActive },
+      data: {
+        isActive,
+        ...(isActive ? { emailVerified: true } : {}),
+      },
       select: {
         id: true,
         name: true,
@@ -26,6 +29,7 @@ export const PUT = withErrorHandling(
         role: true,
         department: true,
         isActive: true,
+        emailVerified: true,
       },
     });
 
@@ -42,3 +46,5 @@ export const PUT = withErrorHandling(
     return ok({ user });
   }
 );
+
+export const PATCH = PUT;

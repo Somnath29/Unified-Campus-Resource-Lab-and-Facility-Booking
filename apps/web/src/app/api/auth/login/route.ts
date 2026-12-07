@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { prisma } from '@/lib/prisma';
+import { prisma, withDbRetry } from '@/lib/prisma';
 import { createSessionAndToken } from '@/lib/auth';
 import { ok, fail, withErrorHandling } from '@/lib/api-response';
 
@@ -17,9 +17,11 @@ export const POST = withErrorHandling(async (request: Request) => {
   const body = await request.json();
   const { email, password } = loginSchema.parse(body);
 
-  const user = await prisma.user.findUnique({
-    where: { email: email.toLowerCase() },
-  });
+  const user = await withDbRetry(() =>
+    prisma.user.findUnique({
+      where: { email: email.toLowerCase() },
+    })
+  );
 
   if (!user) {
     return fail(401, 'Invalid university email or password.');
@@ -28,6 +30,15 @@ export const POST = withErrorHandling(async (request: Request) => {
   const isValid = await bcrypt.compare(password, user.passwordHash);
   if (!isValid) {
     return fail(401, 'Invalid university email or password.');
+  }
+
+  if (!user.isActive) {
+    return fail(
+      403,
+      user.role === 'FACULTY'
+        ? 'Your faculty account is pending administrator verification.'
+        : 'Your account is deactivated. Please contact an administrator.'
+    );
   }
 
   if (!user.emailVerified) {
@@ -43,6 +54,20 @@ export const POST = withErrorHandling(async (request: Request) => {
     },
     request,
   });
+
+  try {
+    await prisma.auditLog.create({
+      data: {
+        action: 'USER_LOGIN',
+        userId: user.id,
+        entityType: 'User',
+        entityId: user.id,
+        details: `Signed in as ${user.role}`,
+      },
+    });
+  } catch {
+    // Non-blocking audit log
+  }
 
   // Set httpOnly cookie
   const crossSite = process.env.CROSS_SITE_COOKIES === 'true';

@@ -200,3 +200,30 @@ After deploying both Vercel projects:
 2. Verify `GET https://<web-domain>/api/cron/auto-release` without `Authorization: Bearer <CRON_SECRET>` returns `401`.
 3. Sign in as the seeded administrator (`ADMIN_EMAIL`) on both the Requester and Admin portals, create a resource, create/cancel/check-in a booking, and confirm persistence across page reloads.
 4. See [docs/QA.md](docs/QA.md) for the complete R1–R10 backend, concurrency, security, Playwright E2E, and `axe-core` verification procedures.
+
+
+---
+
+## LOCAL PRESENTATION MODE — OFFLINE BACKUP
+
+Use this workflow to run the complete platform entirely on your MacBook without internet access (no Neon or Vercel required):
+
+### Prerequisites
+1. Ensure local PostgreSQL is running:
+   ```bash
+   pg_isready || brew services start postgresql@16
+   ```
+2. Ensure `apps/web/.env` points to your local PostgreSQL database (`localhost:5432/lpu_campus_booking`) with `DEMO_MODE="true"` and `NEXT_PUBLIC_DEMO_MODE="true"`.
+
+### One-Time / Safe Repeatable Setup & Startup
+```bash
+npm install
+npm run db:setup
+npm run dev
+```
+
+- `npm run db:setup` generates the Prisma client, applies migrations (`prisma migrate deploy`), and runs the idempotent local presentation seed (`apps/web/prisma/seed.local.ts`) without deleting existing records.
+- `npm run dev` starts:
+  - **Web & API (`apps/web`):** `http://localhost:3000`
+  - **Admin Console (`apps/admin`):** `http://localhost:5173`
+- **Local Demo Accounts:** See Section 2 (`ketan.12204598@lpu.in`, `arvind.cse@lpu.in`, `approver.sece@lpu.in`, `admin.estate@lpu.in`), or register a new Student/Faculty directly on `http://localhost:3000/login` using any email address.
