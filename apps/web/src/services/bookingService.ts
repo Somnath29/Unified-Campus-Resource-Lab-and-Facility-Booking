@@ -569,24 +569,43 @@ export class BookingService {
         });
 
         if (initialStatus === BookingStatus.PENDING) {
-          const approvers = await prisma.user.findMany({
+          // 1. Prefer active, non-away department-specific approvers assigned to this resource's department
+          let approvers = await prisma.user.findMany({
             where: {
               isActive: true,
-              role: { in: [Role.DEPARTMENT_APPROVER, Role.ADMINISTRATOR] },
-              OR: [
-                { department: resource.department },
-                {
-                  approverAssignments: {
-                    some: {
-                      department: {
-                        OR: [{ name: resource.department }, { code: resource.department }],
-                      },
-                    },
+              isAway: false,
+              role: Role.DEPARTMENT_APPROVER,
+              approverAssignments: {
+                some: {
+                  department: {
+                    OR: [{ name: resource.department }, { code: resource.department }],
                   },
                 },
-              ],
+              },
             },
           });
+
+          // 2. Fallback to active Generic Campus Approver if no department-specific approver exists
+          if (approvers.length === 0) {
+            approvers = await prisma.user.findMany({
+              where: {
+                isActive: true,
+                isAway: false,
+                role: Role.DEPARTMENT_APPROVER,
+                designation: 'Generic Campus Approver',
+              },
+            });
+          }
+
+          // 3. Fallback to Administrators if neither dedicated nor generic approver is configured
+          if (approvers.length === 0) {
+            approvers = await prisma.user.findMany({
+              where: {
+                isActive: true,
+                role: Role.ADMINISTRATOR,
+              },
+            });
+          }
 
           for (const approver of approvers) {
             await prisma.notification.create({

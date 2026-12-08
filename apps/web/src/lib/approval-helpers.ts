@@ -97,9 +97,43 @@ export async function enrichBooking(booking: any) {
   });
 
   const deptKey = booking.resource?.department || booking.departmentId;
-  const policy = deptKey
-    ? await prisma.departmentPolicy.findFirst({ where: { department: deptKey } })
-    : null;
+  const [policy, deptApprovers, genericApprovers] = await Promise.all([
+    deptKey ? prisma.departmentPolicy.findFirst({ where: { department: deptKey } }) : null,
+    deptKey
+      ? prisma.approverAssignment.findMany({
+          where: {
+            department: {
+              OR: [{ id: deptKey }, { code: deptKey }, { name: deptKey }],
+            },
+            user: { isActive: true, isAway: false, role: Role.DEPARTMENT_APPROVER },
+          },
+          include: { user: { select: { id: true, name: true, email: true } } },
+        })
+      : Promise.resolve([]),
+    prisma.user.findMany({
+      where: {
+        role: Role.DEPARTMENT_APPROVER,
+        designation: 'Generic Campus Approver',
+        isActive: true,
+        isAway: false,
+      },
+      select: { id: true, name: true, email: true },
+    }),
+  ]);
+
+  let routingScope: 'DEPARTMENT_SPECIFIC' | 'GENERIC_CAMPUS' | 'UNASSIGNED' = 'UNASSIGNED';
+  let routingLabel = 'Unassigned (Admin Review)';
+  let responsibleApprovers: { id: string; name: string; email: string }[] = [];
+
+  if (deptApprovers.length > 0) {
+    routingScope = 'DEPARTMENT_SPECIFIC';
+    routingLabel = 'Department Approver';
+    responsibleApprovers = deptApprovers.map((a) => a.user);
+  } else if (genericApprovers.length > 0) {
+    routingScope = 'GENERIC_CAMPUS';
+    routingLabel = 'Generic Campus Approver';
+    responsibleApprovers = genericApprovers;
+  }
 
   const priorityScore = calculatePriorityScore({
     priority: booking.priority,
@@ -111,6 +145,9 @@ export async function enrichBooking(booking: any) {
   return {
     ...booking,
     priorityScore,
+    routingScope,
+    routingLabel,
+    responsibleApprovers,
     requesterSummary: {
       role: booking.user?.role || Role.STUDENT,
       recentNoShowCount,

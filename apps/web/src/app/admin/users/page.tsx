@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Search, UserPlus, CheckCircle, XCircle } from 'lucide-react';
 import { getStoredToken } from '@/lib/api';
+import { DepartmentSelect, DepartmentOption } from '@/components/admin/DepartmentSelect';
 
 interface AdminUserRow {
   id: string;
@@ -11,6 +12,7 @@ interface AdminUserRow {
   role: 'STUDENT' | 'FACULTY' | 'DEPARTMENT_APPROVER' | 'ADMINISTRATOR';
   regNo?: string | null;
   department: string;
+  designation?: string | null;
   isActive: boolean;
   createdAt: string;
 }
@@ -19,6 +21,9 @@ const ROLES: AdminUserRow['role'][] = ['STUDENT', 'FACULTY', 'DEPARTMENT_APPROVE
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [departments, setDepartments] = useState<DepartmentOption[]>([]);
+  const [deptLoading, setDeptLoading] = useState(true);
+  const [deptError, setDeptError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -30,7 +35,7 @@ export default function AdminUsersPage() {
     email: '',
     password: '',
     role: 'STUDENT' as AdminUserRow['role'],
-    department: 'School of Computer Science & Engineering',
+    departmentId: '',
     regNo: '',
   });
 
@@ -44,19 +49,35 @@ export default function AdminUsersPage() {
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
+    setDeptLoading(true);
     setError(null);
+    setDeptError(null);
     try {
-      const res = await fetch('/api/admin/users?limit=200', {
-        credentials: 'include',
-        headers: authHeaders(),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to load users');
+      const [usersRes, deptsRes] = await Promise.all([
+        fetch('/api/admin/users?limit=200', {
+          credentials: 'include',
+          headers: authHeaders(),
+        }),
+        fetch('/api/admin/departments', {
+          credentials: 'include',
+          headers: authHeaders(),
+        }),
+      ]);
+      const data = await usersRes.json();
+      if (!usersRes.ok) throw new Error(data.error || 'Failed to load users');
       setUsers(data.users || data.data || []);
+
+      const deptsData = await deptsRes.json();
+      if (!deptsRes.ok) {
+        setDeptError(deptsData.error || 'Failed to load departments');
+      } else {
+        setDepartments(deptsData.departments || []);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
       setLoading(false);
+      setDeptLoading(false);
     }
   }, []);
 
@@ -102,16 +123,46 @@ export default function AdminUsersPage() {
     }
   };
 
+  const handleDepartmentChange = async (u: AdminUserRow, departmentId: string, option?: DepartmentOption) => {
+    if (!departmentId || departmentId === 'CAMPUS_WIDE') return;
+    setFeedback(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/users/${u.id}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: authHeaders(),
+        body: JSON.stringify({ departmentId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update department');
+      setFeedback(`Updated department for ${u.name} to ${option?.name || data.user?.department}.`);
+      loadUsers();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
     setError(null);
     try {
+      const isCampusWide =
+        newUser.role === 'DEPARTMENT_APPROVER' && newUser.departmentId === 'CAMPUS_WIDE';
       const res = await fetch('/api/admin/users', {
         method: 'POST',
         credentials: 'include',
         headers: authHeaders(),
-        body: JSON.stringify(newUser),
+        body: JSON.stringify({
+          name: newUser.name,
+          email: newUser.email,
+          password: newUser.password,
+          role: newUser.role,
+          regNo: newUser.regNo || undefined,
+          departmentId: isCampusWide ? undefined : newUser.departmentId || undefined,
+          approverScope: isCampusWide ? 'CAMPUS_WIDE' : 'DEPARTMENT_SPECIFIC',
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to create user');
@@ -122,7 +173,7 @@ export default function AdminUsersPage() {
         email: '',
         password: '',
         role: 'STUDENT',
-        department: 'School of Computer Science & Engineering',
+        departmentId: '',
         regNo: '',
       });
       loadUsers();
@@ -200,18 +251,37 @@ export default function AdminUsersPage() {
           />
           <select
             value={newUser.role}
-            onChange={(e) => setNewUser({ ...newUser, role: e.target.value as AdminUserRow['role'] })}
+            onChange={(e) => {
+              const nextRole = e.target.value as AdminUserRow['role'];
+              setNewUser({
+                ...newUser,
+                role: nextRole,
+                departmentId:
+                  nextRole !== 'DEPARTMENT_APPROVER' && newUser.departmentId === 'CAMPUS_WIDE'
+                    ? ''
+                    : newUser.departmentId,
+              });
+            }}
             className="px-3 py-2 border border-gray-200 rounded-xl text-xs"
           >
             {ROLES.map((r) => (
               <option key={r} value={r}>{r}</option>
             ))}
           </select>
-          <input
-            placeholder="Department"
-            value={newUser.department}
-            onChange={(e) => setNewUser({ ...newUser, department: e.target.value })}
-            className="px-3 py-2 border border-gray-200 rounded-xl text-xs"
+          <DepartmentSelect
+            value={newUser.departmentId}
+            onChange={(departmentId) => setNewUser({ ...newUser, departmentId })}
+            departments={departments}
+            loading={deptLoading}
+            error={deptError}
+            allowCampusWide={newUser.role === 'DEPARTMENT_APPROVER'}
+            required={newUser.role === 'DEPARTMENT_APPROVER'}
+            placeholder={
+              newUser.role === 'DEPARTMENT_APPROVER'
+                ? 'Select Department or Campus-Wide...'
+                : 'Select Department (optional)...'
+            }
+            ariaLabel="New user department"
           />
           <button
             type="submit"
@@ -261,10 +331,26 @@ export default function AdminUsersPage() {
               filtered.map((u) => (
                 <tr key={u.id} className="hover:bg-gray-50/70">
                   <td className="px-4 py-3">
-                    <div className="font-bold text-gray-900">{u.name}</div>
+                    <div className="font-bold text-gray-900 flex items-center gap-1.5">
+                      <span>{u.name}</span>
+                      {u.designation === 'Generic Campus Approver' && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                          Generic Campus Approver
+                        </span>
+                      )}
+                    </div>
                     <div className="text-gray-500">{u.email}</div>
                   </td>
-                  <td className="px-4 py-3 text-gray-600">{u.department}</td>
+                  <td className="px-4 py-3 text-gray-600 min-w-[220px]">
+                    <DepartmentSelect
+                      compact
+                      value={u.department}
+                      departments={departments}
+                      loading={deptLoading}
+                      onChange={(departmentId, opt) => handleDepartmentChange(u, departmentId, opt)}
+                      ariaLabel={`Department for ${u.email}`}
+                    />
+                  </td>
                   <td className="px-4 py-3">
                     <select
                       aria-label={`Role for ${u.email}`}

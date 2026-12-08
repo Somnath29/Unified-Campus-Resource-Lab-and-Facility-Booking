@@ -1,12 +1,16 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Building2, UserPlus, Trash2, Plus } from 'lucide-react';
+import Link from 'next/link';
+import { Building2, UserPlus, Trash2, Plus, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { getStoredToken } from '@/lib/api';
 
 export default function AdminDepartmentsPage() {
   const [departments, setDepartments] = useState<any[]>([]);
   const [approvers, setApprovers] = useState<any[]>([]);
+  const [genericApprover, setGenericApprover] = useState<any | null>(null);
+  const [unassignedBookings, setUnassignedBookings] = useState<any[]>([]);
+  const [genericUserId, setGenericUserId] = useState('');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +38,9 @@ export default function AdminDepartmentsPage() {
       if (!res.ok) throw new Error(data.error || 'Failed to load departments');
       setDepartments(data.departments || []);
       setApprovers(data.eligibleApprovers || []);
+      setGenericApprover(data.genericApprover || null);
+      setUnassignedBookings(data.unassignedPendingBookings || []);
+      setGenericUserId(data.genericApprover?.id || '');
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -80,6 +87,44 @@ export default function AdminDepartmentsPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to assign approver');
       setFeedback('Approver assigned to department.');
+      loadData();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const handleAssignGeneric = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/approvers/generic', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders(),
+        body: JSON.stringify({ userId: genericUserId, replace: Boolean(genericApprover) }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to designate Generic Campus Approver');
+      setFeedback(data.message || 'Generic Campus Approver updated.');
+      loadData();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const handleRemoveGeneric = async (userId: string) => {
+    setFeedback(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/approvers/generic?userId=${encodeURIComponent(userId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to remove Generic Campus Approver');
+      setFeedback(data.message || 'Generic Campus Approver removed.');
       loadData();
     } catch (err: any) {
       setError(err.message);
@@ -192,6 +237,94 @@ export default function AdminDepartmentsPage() {
             Assign Approver
           </button>
         </form>
+      </div>
+
+      {/* Generic Campus Approver & Unassigned Queue */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <form onSubmit={handleAssignGeneric} className="bg-white rounded-2xl border border-gray-100 p-5 space-y-3 shadow-sm">
+          <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#F58220]" /> Generic Campus Approver (Fallback &amp; Shared Facilities)
+          </h2>
+          <p className="text-xs text-gray-500">
+            Handles shared campus facilities and any department without an active dedicated approver.
+          </p>
+          {genericApprover ? (
+            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs">
+              <div>
+                <span className="font-bold text-amber-950">{genericApprover.name}</span>{' '}
+                <span className="text-amber-800">({genericApprover.email})</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRemoveGeneric(genericApprover.id)}
+                className="text-red-700 hover:underline font-semibold"
+              >
+                Remove
+              </button>
+            </div>
+          ) : (
+            <div className="p-2.5 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-600">
+              No Generic Campus Approver currently designated.
+            </div>
+          )}
+          <div className="flex flex-col sm:flex-row gap-2">
+            <select
+              required
+              value={genericUserId}
+              onChange={(e) => setGenericUserId(e.target.value)}
+              className="flex-1 px-3 py-2 border border-gray-200 rounded-xl text-xs"
+            >
+              <option value="">Select Department Approver...</option>
+              {approvers
+                .filter((a) => a.role === 'DEPARTMENT_APPROVER')
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({a.email})
+                  </option>
+                ))}
+            </select>
+            <button
+              type="submit"
+              className="px-4 py-2 bg-[#161922] text-white text-xs font-bold rounded-xl"
+            >
+              {genericApprover ? 'Update Generic Approver' : 'Designate Generic Approver'}
+            </button>
+          </div>
+        </form>
+
+        <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600" /> Unassigned Pending Requests ({unassignedBookings.length})
+            </h2>
+            <Link href="/approvals" className="text-xs font-bold text-[#C2410C] hover:underline">
+              Open Approval Queue
+            </Link>
+          </div>
+          {unassignedBookings.length === 0 ? (
+            <p className="text-xs text-gray-500">
+              All pending approval requests are currently covered by a department or generic approver.
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-40 overflow-y-auto">
+              {unassignedBookings.map((b) => (
+                <div key={b.id} className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-gray-900">
+                      {b.bookingNumber} • {b.resource?.name}
+                    </div>
+                    <div className="text-gray-600">
+                      {b.resource?.department || b.departmentId} • {b.user?.name}
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-950 text-[10px] font-bold">
+                    Unassigned
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="space-y-3">

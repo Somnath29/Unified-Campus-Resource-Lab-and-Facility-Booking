@@ -274,6 +274,8 @@ export interface EnrichedApprovalItemDTO extends BookingDTO {
   requesterSummary: RequesterSummaryDTO;
   sla: SlaInfoDTO;
   issues: CompetingIssueDTO;
+  routingScope?: 'DEPARTMENT_SPECIFIC' | 'GENERIC_CAMPUS' | 'UNASSIGNED';
+  routingLabel?: string;
 }
 
 export interface ApprovalQueueResponseDTO {

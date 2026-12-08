@@ -33,9 +33,12 @@ export interface ApprovalActionParams {
   newEndTime?: string | Date;
 }
 
+export const GENERIC_CAMPUS_APPROVER_DESIGNATION = 'Generic Campus Approver';
+
 /**
  * Retrieves the list of department IDs the approver is authorized for,
- * including primary assignments and active delegations.
+ * including primary assignments, active delegations, and (when designated
+ * as Generic Campus Approver) any department lacking an active dedicated approver.
  * Administrators return null (unrestricted global access).
  */
 export async function getAuthorizedDepartmentIds(user: AuthenticatedUser): Promise<string[] | null> {
@@ -45,11 +48,14 @@ export async function getAuthorizedDepartmentIds(user: AuthenticatedUser): Promi
 
   const now = new Date();
 
-  // Check if approver is set to Away
+  // Check if approver is set to Away or designated as Generic Campus Approver
   const userRecord = await prisma.user.findUnique({
     where: { id: user.id },
-    select: { isAway: true },
+    select: { isAway: true, designation: true },
   });
+
+  const isGenericApprover =
+    userRecord?.designation === GENERIC_CAMPUS_APPROVER_DESIGNATION && !userRecord?.isAway;
 
   // 1. Fetch direct approver assignments (only active if user is not away)
   let directAssignments: { departmentId: string }[] = [];
@@ -61,7 +67,6 @@ export async function getAuthorizedDepartmentIds(user: AuthenticatedUser): Promi
   }
 
   // 2. Fetch active delegations where the user is the designated delegate
-  // A delegate can act even if they themselves have duties, but delegations granted to them apply
   const delegations = await prisma.delegation.findMany({
     where: {
       toUserId: user.id,
@@ -88,8 +93,34 @@ export async function getAuthorizedDepartmentIds(user: AuthenticatedUser): Promi
     }
   }
 
-  // Fallback: Check user's own department if no explicit assignments/delegations exist AND user is not away
-  if (departmentIds.size === 0 && user.department && !userRecord?.isAway) {
+  // 3. Generic Campus Approver fallback: cover departments without an active dedicated approver
+  if (isGenericApprover) {
+    const allDepartments = await prisma.department.findMany({
+      include: {
+        approvers: {
+          include: {
+            user: {
+              select: { isActive: true, isAway: true, role: true },
+            },
+          },
+        },
+      },
+    });
+
+    for (const dept of allDepartments) {
+      const hasActiveDedicatedApprover = dept.approvers.some(
+        (a) => a.user.isActive && !a.user.isAway && a.user.role === Role.DEPARTMENT_APPROVER
+      );
+      if (!hasActiveDedicatedApprover) {
+        departmentIds.add(dept.id);
+        if (dept.code) departmentIds.add(dept.code);
+        if (dept.name) departmentIds.add(dept.name);
+      }
+    }
+  }
+
+  // 4. Legacy fallback: Check user's own department if no explicit assignments/delegations exist
+  if (departmentIds.size === 0 && user.department && !userRecord?.isAway && !isGenericApprover) {
     departmentIds.add(user.department);
     const dept = await prisma.department.findFirst({
       where: {

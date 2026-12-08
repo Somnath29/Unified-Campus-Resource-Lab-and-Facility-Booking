@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma';
 import { created, fail, ok, withErrorHandling } from '@/lib/api-response';
 import { requireRole } from '@/lib/auth';
-import { Role } from '@prisma/client';
+import { BookingStatus, Role } from '@prisma/client';
+import { GENERIC_CAMPUS_APPROVER_DESIGNATION } from '@/services/approvalService';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export const GET = withErrorHandling(async (request: Request) => {
   await requireRole(request, Role.ADMINISTRATOR);
 
-  const [departments, approvers] = await Promise.all([
+  const [departments, approvers, genericApprover, pendingBookings] = await Promise.all([
     prisma.department.findMany({
       include: {
         approvers: {
@@ -21,6 +22,7 @@ export const GET = withErrorHandling(async (request: Request) => {
                 email: true,
                 role: true,
                 isActive: true,
+                isAway: true,
               },
             },
           },
@@ -46,12 +48,68 @@ export const GET = withErrorHandling(async (request: Request) => {
         email: true,
         role: true,
         department: true,
+        designation: true,
       },
       orderBy: { name: 'asc' },
     }),
+    prisma.user.findFirst({
+      where: {
+        role: Role.DEPARTMENT_APPROVER,
+        designation: GENERIC_CAMPUS_APPROVER_DESIGNATION,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        department: true,
+        designation: true,
+        isAway: true,
+      },
+    }),
+    prisma.booking.findMany({
+      where: { status: BookingStatus.PENDING },
+      select: {
+        id: true,
+        bookingNumber: true,
+        startTime: true,
+        endTime: true,
+        departmentId: true,
+        resource: { select: { name: true, code: true, department: true } },
+        user: { select: { name: true, email: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    }),
   ]);
 
-  return ok({ departments, eligibleApprovers: approvers });
+  const coveredKeys = new Set<string>();
+  for (const dept of departments) {
+    const hasActiveDeptApprover = dept.approvers.some(
+      (a) => a.user.isActive && !a.user.isAway && a.user.role === Role.DEPARTMENT_APPROVER
+    );
+    if (hasActiveDeptApprover) {
+      coveredKeys.add(dept.id);
+      coveredKeys.add(dept.code);
+      coveredKeys.add(dept.name);
+    }
+  }
+
+  const hasActiveGeneric = Boolean(genericApprover && !genericApprover.isAway);
+  const unassignedPendingBookings = hasActiveGeneric
+    ? []
+    : pendingBookings.filter((b) => {
+        const key = b.resource?.department || b.departmentId || '';
+        return !coveredKeys.has(key);
+      });
+
+  return ok({
+    departments,
+    eligibleApprovers: approvers,
+    genericApprover,
+    unassignedPendingCount: unassignedPendingBookings.length,
+    unassignedPendingBookings,
+  });
 });
 
 export const POST = withErrorHandling(async (request: Request) => {

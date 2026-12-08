@@ -32,6 +32,7 @@ export const GET = withErrorHandling(async (request: Request) => {
   const from = searchParams.get('from');
   const to = searchParams.get('to');
   const overdue = searchParams.get('overdue');
+  const unassigned = searchParams.get('unassigned');
   const search = searchParams.get('search');
   const sortBy = searchParams.get('sortBy') || 'createdAt';
   const sortOrder = searchParams.get('sortOrder') || 'desc';
@@ -145,6 +146,17 @@ export const GET = withErrorHandling(async (request: Request) => {
   ]);
 
   const requests = await Promise.all(rawBookings.map((b) => enrichBooking(b)));
+
+  if (unassigned === 'true' && approver.role === Role.ADMINISTRATOR) {
+    const filteredRequests = requests.filter((r: any) => r.routingScope === 'UNASSIGNED');
+    return ok({
+      requests: filteredRequests,
+      total: filteredRequests.length,
+      page: 1,
+      limit: limitNum,
+      totalPages: Math.ceil(filteredRequests.length / limitNum),
+    });
+  }
 
   return ok({
     requests,

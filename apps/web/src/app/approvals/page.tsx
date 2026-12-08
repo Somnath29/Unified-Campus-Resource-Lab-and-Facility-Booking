@@ -1486,8 +1486,22 @@ export default function ApprovalsPage() {
                             <div className="font-bold text-gray-900 truncate max-w-[200px]">
                               {r.resource?.name}
                             </div>
-                            <div className="text-[11px] text-gray-400 flex items-center gap-1">
+                            <div className="text-[11px] text-gray-400 flex items-center gap-1 flex-wrap">
                               <Building className="w-3 h-3 text-gray-300" />
+                              <span>{r.resource?.department}</span>
+                              {r.routingLabel && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                    r.routingScope === 'UNASSIGNED'
+                                      ? 'bg-red-100 text-red-700'
+                                      : r.routingScope === 'GENERIC_CAMPUS'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-blue-50 text-blue-700'
+                                  }`}
+                                >
+                                  {r.routingLabel}
+                                </span>
+                              )}
                               <span className="truncate">
                                 {r.resource?.building} • Cap: {r.resource?.capacity}
                               </span>
