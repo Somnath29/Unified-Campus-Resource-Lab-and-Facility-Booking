@@ -42,7 +42,7 @@ export default function LoginPage() {
   const handleResendVerification = async () => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setErrorMsg('Please enter your @lpu.in email address first.');
+      setErrorMsg('Please enter your email address first.');
       return;
     }
     setIsResending(true);
@@ -51,7 +51,7 @@ export default function LoginPage() {
       const res = await api.auth.resendVerification(trimmedEmail);
       setVerificationNotice(
         res.message ||
-          'If an unverified @lpu.in account exists for this email, a new verification link has been sent.'
+          'If an unverified account exists for this email, a new verification link has been sent.'
       );
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to resend verification email.');
@@ -367,7 +367,7 @@ export default function LoginPage() {
             {/* Email */}
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-1">
-                {mode === 'REGISTER' || isDemoMode ? 'Email Address' : 'University Email'}
+                Email Address
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -376,7 +376,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={mode === 'REGISTER' || isDemoMode ? 'you@example.com' : 'yourname@lpu.in'}
+                  placeholder="you@example.com"
                   className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#F58220]/20 focus:border-[#F58220] transition"
                 />
               </div>
@@ -469,7 +469,7 @@ export default function LoginPage() {
             <span>
               {isDemoMode
                 ? 'Demo mode active: public sign-ups create Student accounts with personal or university emails.'
-                : 'Use your official LPU university email (@lpu.in) to access verified academic resources.'}
+                : 'Register with any valid email address as a Student or Faculty member.'}
             </span>
           </div>
         </div>

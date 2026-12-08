@@ -32,12 +32,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   });
 
   if (existing) {
-    return fail(
-      409,
-      env.DEMO_MODE
-        ? 'An account with this email already exists.'
-        : 'An account with this @lpu.in email already exists.'
-    );
+    return fail(409, 'An account with this email already exists.');
   }
 
   const passwordHash = await bcrypt.hash(data.password, 10);
@@ -112,8 +107,8 @@ export const POST = withErrorHandling(async (request: Request) => {
 
   const verifyUrl = `${env.APP_URL.replace(/\/+$/, '')}/verify-email?token=${verificationToken}`;
   const subject = 'Verify your LPU Campus Booking Account';
-  const textBody = `Hello ${user.name},\n\nPlease verify your @lpu.in account by opening this link:\n${verifyUrl}\n\nThis link expires in 24 hours.`;
-  const htmlBody = `<p>Hello ${escapeHtml(user.name)},</p><p>Please verify your @lpu.in account to activate bookings:</p><p><a href="${escapeHtml(verifyUrl)}">Verify Email Address</a></p>`;
+  const textBody = `Hello ${user.name},\n\nPlease verify your account by opening this link:\n${verifyUrl}\n\nThis link expires in 24 hours.`;
+  const htmlBody = `<p>Hello ${escapeHtml(user.name)},</p><p>Please verify your account to activate bookings:</p><p><a href="${escapeHtml(verifyUrl)}">Verify Email Address</a></p>`;
 
   // Send verification email through EmailService (Nodemailer SMTP or jsonTransport in dev/test)
   const sendRes = await EmailService.send({
@@ -147,6 +142,6 @@ export const POST = withErrorHandling(async (request: Request) => {
   return created({
     requiresEmailVerification: true,
     email: user.email,
-    message: 'Registration successful! Please verify your @lpu.in email before signing in.',
+    message: 'Registration successful! Please verify your email before signing in.',
   });
 });

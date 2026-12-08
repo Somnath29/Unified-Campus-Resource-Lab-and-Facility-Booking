@@ -12,13 +12,11 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const resendSchema = z.object({
-  email: z.string().email().refine((val) => val.toLowerCase().endsWith('@lpu.in'), {
-    message: 'Resend verification is restricted to official @lpu.in university emails.',
-  }),
+  email: z.string().email('Please enter a valid email address.'),
 });
 
 const GENERIC_SUCCESS_MESSAGE =
-  'If an unverified @lpu.in account exists for this email, a new verification link has been sent.';
+  'If an unverified account exists for this email, a new verification link has been sent.';
 
 export const POST = withErrorHandling(async (request: Request) => {
   const ip = getClientIp(request);
@@ -71,8 +69,8 @@ export const POST = withErrorHandling(async (request: Request) => {
 
   const verifyUrl = `${env.APP_URL.replace(/\/+$/, '')}/verify-email?token=${verificationToken}`;
   const subject = 'Verify your LPU Campus Booking Account';
-  const textBody = `Hello ${user.name},\n\nPlease verify your @lpu.in account by opening this link:\n${verifyUrl}\n\nThis link expires in 24 hours.`;
-  const htmlBody = `<p>Hello ${escapeHtml(user.name)},</p><p>Please verify your @lpu.in account to activate bookings:</p><p><a href="${escapeHtml(verifyUrl)}">Verify Email Address</a></p>`;
+  const textBody = `Hello ${user.name},\n\nPlease verify your account by opening this link:\n${verifyUrl}\n\nThis link expires in 24 hours.`;
+  const htmlBody = `<p>Hello ${escapeHtml(user.name)},</p><p>Please verify your account to activate bookings:</p><p><a href="${escapeHtml(verifyUrl)}">Verify Email Address</a></p>`;
 
   const sendRes = await EmailService.send({
     to: user.email,
