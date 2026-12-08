@@ -53,8 +53,7 @@ export const POST = withErrorHandling(async (request: Request) => {
       capacity: Number(data.capacity) || 30,
       amenities: Array.isArray(data.amenities) ? data.amenities : [],
       imageUrl:
-        data.imageUrl ||
-        'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=600&q=80',
+        data.imageUrl || '/images/resource-fallback.svg',
       requiresApproval: Boolean(data.requiresApproval),
       isAvailableNow: true,
       isUnderMaintenance: false,

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { UserRole } from '@lpu/shared';
+import { AVATAR_FALLBACK_IMAGE } from '@/lib/resource-images';
 
 interface SidebarProps {
   pendingApprovalsCount?: number;
@@ -307,8 +308,15 @@ export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount }:
         <div className="flex items-center justify-between p-2 rounded-xl bg-[#1D212C] border border-[#2B3040]">
           <div className="flex items-center gap-2.5 overflow-hidden">
             <img
-              src={user?.avatarUrl || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80'}
+              src={user?.avatarUrl || AVATAR_FALLBACK_IMAGE}
               alt={user?.name || 'User'}
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (!img.dataset.fallbackApplied) {
+                  img.dataset.fallbackApplied = 'true';
+                  img.src = AVATAR_FALLBACK_IMAGE;
+                }
+              }}
               className="w-9 h-9 rounded-full object-cover border border-[#F58220]/50"
             />
             <div className="overflow-hidden">

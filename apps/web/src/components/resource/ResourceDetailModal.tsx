@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { ResourceDTO, AvailabilitySlot } from '@lpu/shared';
 import { api } from '@/lib/api';
-import { getResourceFallbackImage, handleResourceImageError } from '@/lib/resource-images';
+import { ResourceImage } from '@/components/resource/ResourceImage';
 import {
   getCurrentKolkataDateString,
   getCurrentKolkataTimeString,
@@ -186,12 +186,14 @@ export function ResourceDetailModal({
         tabIndex={-1}
       >
         {/* Header Media Banner */}
-        <div className="relative h-48 sm:h-56 w-full bg-gray-900 shrink-0">
-          <img
-            src={resource.imageUrl || getResourceFallbackImage(resource.category)}
+        <div className="relative h-48 sm:h-56 w-full bg-gray-900 shrink-0 overflow-hidden">
+          <ResourceImage
+            src={resource.imageUrl}
             alt={resource.name}
-            onError={(e) => handleResourceImageError(e, resource.category)}
-            className="w-full h-full object-cover opacity-90"
+            category={resource.category}
+            sizes="(max-width: 640px) 100vw, 576px"
+            priority
+            className="object-cover opacity-90"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/30" />
 

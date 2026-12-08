@@ -51,6 +51,7 @@ import {
   getDayOfWeekInKolkata,
   kolkataToUtc,
 } from '@/lib/timezone';
+import { getResourceFallbackImage, handleResourceImageError } from '@/lib/resource-images';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -640,11 +641,9 @@ export default function DashboardPage() {
                       >
                         <div className="flex items-center gap-3.5 overflow-hidden">
                           <img
-                            src={
-                              b.resource?.imageUrl ||
-                              'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=300&q=80'
-                            }
+                            src={b.resource?.imageUrl || getResourceFallbackImage(b.resource?.category)}
                             alt={b.resource?.name}
+                            onError={(e) => handleResourceImageError(e, b.resource?.category)}
                             className="w-12 h-12 rounded-xl object-cover shrink-0 border border-gray-200"
                           />
                           <div className="overflow-hidden">
@@ -775,8 +774,9 @@ export default function DashboardPage() {
                     >
                       <div className="flex items-center gap-3 overflow-hidden">
                         <img
-                          src={res.imageUrl || 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=200&q=80'}
+                          src={res.imageUrl || getResourceFallbackImage(res.category)}
                           alt={res.name}
+                          onError={(e) => handleResourceImageError(e, res.category)}
                           className="w-10 h-10 rounded-lg object-cover shrink-0"
                         />
                         <div className="overflow-hidden">

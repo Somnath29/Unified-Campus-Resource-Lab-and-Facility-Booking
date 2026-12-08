@@ -43,7 +43,7 @@ const ResourceDetailModal = dynamic(
 import { api } from '@/lib/api';
 import { ResourceDTO, ResourceListResponse, ResourceCategory } from '@lpu/shared';
 import { formatKolkataTimeRange } from '@/lib/timezone';
-import { getResourceFallbackImage, handleResourceImageError } from '@/lib/resource-images';
+import { ResourceImage } from '@/components/resource/ResourceImage';
 
 const CATEGORIES: { label: string; value: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { label: 'All Categories', value: 'ALL', icon: Layers },
@@ -752,7 +752,7 @@ function ResourcesContent() {
                       : 'space-y-3'
                   }
                 >
-                  {data.resources.map((res) => {
+                  {data.resources.map((res, idx) => {
                     if (viewMode === 'list') {
                       return (
                         <div
@@ -760,12 +760,14 @@ function ResourcesContent() {
                           className="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
                         >
                           <div className="flex items-center gap-3.5">
-                            <div className="w-16 h-16 rounded-xl bg-gray-100 overflow-hidden shrink-0">
-                              <img
-                                src={res.imageUrl || getResourceFallbackImage(res.category)}
+                            <div className="relative w-16 h-16 rounded-xl bg-gray-100 overflow-hidden shrink-0">
+                              <ResourceImage
+                                src={res.imageUrl}
                                 alt={res.name}
-                                onError={(e) => handleResourceImageError(e, res.category)}
-                                className="w-full h-full object-cover"
+                                category={res.category}
+                                sizes="64px"
+                                priority={idx < 3}
+                                className="object-cover"
                               />
                             </div>
                             <div>
@@ -817,12 +819,14 @@ function ResourcesContent() {
                         className="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col justify-between"
                       >
                         {/* Image & Badges */}
-                        <div className="relative h-44 w-full bg-gray-900">
-                          <img
-                            src={res.imageUrl || getResourceFallbackImage(res.category)}
+                        <div className="relative h-44 w-full bg-gray-900 overflow-hidden">
+                          <ResourceImage
+                            src={res.imageUrl}
                             alt={res.name}
-                            onError={(e) => handleResourceImageError(e, res.category)}
-                            className="w-full h-full object-cover"
+                            category={res.category}
+                            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                            priority={idx < 3}
+                            className="object-cover"
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
 
