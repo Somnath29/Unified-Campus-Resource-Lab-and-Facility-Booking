@@ -93,28 +93,49 @@ export async function getAuthorizedDepartmentIds(user: AuthenticatedUser): Promi
     }
   }
 
-  // 3. Generic Campus Approver fallback: cover departments without an active dedicated approver
+  // 3. Generic Campus Approver fallback: cover departments (and active resource department strings)
+  // without an active dedicated approver
   if (isGenericApprover) {
-    const allDepartments = await prisma.department.findMany({
-      include: {
-        approvers: {
-          include: {
-            user: {
-              select: { isActive: true, isAway: true, role: true },
+    const [allDepartments, distinctResourceDepts] = await Promise.all([
+      prisma.department.findMany({
+        include: {
+          approvers: {
+            include: {
+              user: {
+                select: { isActive: true, isAway: true, role: true },
+              },
             },
           },
         },
-      },
-    });
+      }),
+      prisma.resource.findMany({
+        where: { deletedAt: null },
+        select: { department: true },
+        distinct: ['department'],
+      }),
+    ]);
 
+    const coveredDeptKeys = new Set<string>();
     for (const dept of allDepartments) {
       const hasActiveDedicatedApprover = dept.approvers.some(
         (a) => a.user.isActive && !a.user.isAway && a.user.role === Role.DEPARTMENT_APPROVER
       );
-      if (!hasActiveDedicatedApprover) {
+      if (hasActiveDedicatedApprover) {
+        coveredDeptKeys.add(dept.id);
+        if (dept.code) coveredDeptKeys.add(dept.code.toLowerCase());
+        if (dept.name) coveredDeptKeys.add(dept.name.toLowerCase());
+      } else {
         departmentIds.add(dept.id);
         if (dept.code) departmentIds.add(dept.code);
         if (dept.name) departmentIds.add(dept.name);
+      }
+    }
+
+    // Also include active resource.department strings (e.g. "Central Academic Facilities",
+    // "Student Welfare & Cultural Affairs") that have no dedicated active approver
+    for (const { department: resDept } of distinctResourceDepts) {
+      if (resDept && !coveredDeptKeys.has(resDept.toLowerCase())) {
+        departmentIds.add(resDept);
       }
     }
   }
