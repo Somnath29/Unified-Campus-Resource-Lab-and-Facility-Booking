@@ -32,7 +32,7 @@ export function isTransientDbError(err: any): boolean {
  */
 export async function withDbRetry<T>(
   operation: () => Promise<T>,
-  maxAttempts = 3,
+  maxAttempts = 4,
   baseDelayMs = 1500
 ): Promise<T> {
   let lastError: unknown;

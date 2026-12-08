@@ -27,7 +27,7 @@ export async function GET() {
   }
 
   try {
-    await withDbRetry(() => prisma.$queryRaw`SELECT 1`, 3, 1500);
+    await withDbRetry(() => prisma.$queryRaw`SELECT 1`, 4, 1500);
     return NextResponse.json(
       {
         status: 'online',
