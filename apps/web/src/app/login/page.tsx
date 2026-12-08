@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Calendar,
@@ -38,6 +38,22 @@ export default function LoginPage() {
   const [isResending, setIsResending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('registered') === '1') {
+      const regRole = params.get('role');
+      const regEmail = params.get('email');
+      if (regEmail) setEmail(regEmail);
+      setMode('LOGIN');
+      setVerificationNotice(
+        regRole === 'FACULTY'
+          ? 'Faculty registration submitted! Administrator approval is required before you can sign in.'
+          : 'Registration successful! You can now sign in with your email and password.'
+      );
+    }
+  }, []);
 
   const handleResendVerification = async () => {
     const trimmedEmail = email.trim();
@@ -88,17 +104,14 @@ export default function LoginPage() {
         if (res?.requiresAdminApproval) {
           setVerificationNotice(
             res.message ||
-              'Faculty registration submitted! Your account is pending administrator verification before you can sign in.'
-          );
-          setMode('LOGIN');
-        } else if (res?.requiresEmailVerification) {
-          setVerificationNotice(
-            res.message ||
-              'Account created! Please check your university email for the verification link before signing in.'
+              'Faculty registration submitted! Administrator approval is required before you can sign in.'
           );
           setMode('LOGIN');
         } else {
-          router.push('/');
+          setVerificationNotice(
+            res?.message || 'Registration successful! You can now sign in with your email and password.'
+          );
+          setMode('LOGIN');
         }
       }
     } catch (err: any) {

@@ -2,10 +2,11 @@
 
 import React, { useEffect, useState, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react';
 
 function VerifyEmailContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get('token') || '';
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
@@ -59,7 +60,10 @@ function VerifyEmailContent() {
           throw new Error(data.error || 'Verification failed.');
         }
         setStatus('success');
-        setMessage(data.message || 'Email verified successfully! You can now sign in.');
+        setMessage(data.message || 'Email verified successfully! Redirecting to Sign In...');
+        setTimeout(() => {
+          router.replace('/login');
+        }, 1500);
       })
       .catch((err: any) => {
         setStatus('error');

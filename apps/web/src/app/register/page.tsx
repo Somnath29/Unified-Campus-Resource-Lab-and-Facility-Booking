@@ -55,19 +55,12 @@ export default function RegisterPage() {
         role,
       });
 
-      if (res?.requiresAdminApproval) {
-        setSuccessMsg(
-          res.message ||
-            'Faculty registration submitted! Your account is pending administrator verification before you can sign in.'
-        );
-      } else if (res?.requiresEmailVerification) {
-        setSuccessMsg(
-          res.message ||
-            'Registration successful! Please check your email for verification before signing in.'
-        );
-      } else {
-        router.push('/');
-      }
+      const params = new URLSearchParams({
+        registered: '1',
+        role: res?.role || role,
+        email: email.trim(),
+      });
+      router.push(`/login?${params.toString()}`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Registration failed. Please check your details.');
     } finally {
