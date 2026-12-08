@@ -328,12 +328,20 @@ export async function evaluateBookingPolicy({
   }
 
   // For Students:
-  if (resource.requiresApproval) {
+  // - SPORTS: direct booking allowed when resource policy and duration permit
+  // - EQUIPMENT: follow configured resource policy and duration
+  // - CLASSROOM, LAB, SEMINAR_HALL (incl. Auditoriums), MEETING_ROOM, VEHICLE, etc.: always require approval
+  const studentFollowsResourcePolicy =
+    resource.category === 'SPORTS' || resource.category === 'EQUIPMENT';
+
+  if (!studentFollowsResourcePolicy || resource.requiresApproval) {
     return {
       allowed: true,
       requiresApproval: true,
       initialStatus: BookingStatus.PENDING,
-      reason: 'This facility requires department approver review and approval before confirmation.',
+      reason: !studentFollowsResourcePolicy
+        ? `${resource.category.replace('_', ' ')} bookings by students require department approver review and approval before confirmation.`
+        : 'This facility requires department approver review and approval before confirmation.',
       autoReleaseMinutes,
       remainingWeeklyQuota: quota.remainingWeeklyQuota,
       maxWeeklyHours: quota.maxWeeklyHours,

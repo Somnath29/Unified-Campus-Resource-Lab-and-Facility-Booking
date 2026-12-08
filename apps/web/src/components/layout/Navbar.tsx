@@ -225,10 +225,11 @@ export function Navbar() {
           </span>
         )}
 
-        {/* Admin App Quick Link */}
-        {(process.env.NEXT_PUBLIC_ADMIN_URL || process.env.NODE_ENV !== 'production') && (
+        {/* Admin App Quick Link (Admins only) */}
+        {user?.role === 'ADMINISTRATOR' &&
+          (process.env.NEXT_PUBLIC_ADMIN_URL || process.env.NODE_ENV !== 'production') && (
           <a
-            href={process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:5174'}
+            href={process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:5173'}
             target="_blank"
             rel="noopener noreferrer"
             className="hidden md:flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-200 transition"
