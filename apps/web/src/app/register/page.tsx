@@ -168,11 +168,21 @@ export default function RegisterPage() {
               className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#F58220]/30 focus:border-[#F58220]"
             >
               <option value="STUDENT">Student</option>
-              <option value="FACULTY">Faculty</option>
+              <option value="FACULTY">Faculty (Requires Admin Verification)</option>
             </select>
-            <p className="text-[11px] text-gray-400 mt-1">
-              Faculty accounts require Administrator activation before first sign-in.
-            </p>
+            <div className="mt-2 p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-950 space-y-1 leading-relaxed">
+              <p>
+                <span className="font-bold">Self-Registration:</span> Open for{' '}
+                <span className="font-semibold">Student</span> and{' '}
+                <span className="font-semibold">Faculty</span> accounts. Faculty accounts require
+                Administrator activation before first sign-in.
+              </p>
+              <p>
+                <span className="font-bold">Approver &amp; Admin Roles:</span> Department Approver
+                and Administrator privileges cannot be self-registered and are provisioned or
+                assigned exclusively by an Administrator.
+              </p>
+            </div>
           </div>
 
           <div>

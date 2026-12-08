@@ -361,6 +361,13 @@ export default function LoginPage() {
                     />
                   </div>
                 </div>
+                <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-950 leading-relaxed">
+                  <span className="font-bold">Role Access Policy:</span> Students and Faculty can
+                  self-register (Faculty accounts require Administrator verification).{' '}
+                  <span className="font-semibold">Department Approver</span> and{' '}
+                  <span className="font-semibold">Administrator</span> accounts are provisioned or
+                  assigned exclusively by an Administrator.
+                </div>
               </>
             )}
 

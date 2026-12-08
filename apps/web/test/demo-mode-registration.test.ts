@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRegisterSchema } from '../src/lib/registration';
 
-test('normal mode (DEMO_MODE=false) restricts registration to @lpu.in emails and STUDENT role', () => {
+test('normal mode (DEMO_MODE=false) accepts any valid email and defaults to STUDENT role', () => {
   const schema = buildRegisterSchema(false);
 
   const personal = schema.safeParse({
@@ -10,12 +10,9 @@ test('normal mode (DEMO_MODE=false) restricts registration to @lpu.in emails and
     password: 'Password123',
     name: 'Visitor User',
   });
-  assert.equal(personal.success, false);
-  if (!personal.success) {
-    assert.equal(
-      personal.error.issues[0]?.message,
-      'Registration is restricted to official @lpu.in university emails.'
-    );
+  assert.equal(personal.success, true);
+  if (personal.success) {
+    assert.equal(personal.data.role, 'STUDENT');
   }
 
   const university = schema.safeParse({
