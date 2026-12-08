@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '@/lib/api';
+import { getCurrentKolkataDateString } from '@/lib/timezone';
+import { ResourceCombobox } from '@/components/booking/ResourceCombobox';
 import {
   ResourceDTO,
   ActivityType,
@@ -68,7 +70,18 @@ const bookingSchema = z
   .refine((data) => data.endTime > data.startTime, {
     message: 'End time must be strictly after start time',
     path: ['endTime'],
-  });
+  })
+  .refine(
+    (data) => {
+      if (!data.date || !data.startTime) return true;
+      const startIst = new Date(`${data.date}T${data.startTime}:00+05:30`);
+      return !isNaN(startIst.getTime()) && startIst.getTime() >= Date.now();
+    },
+    {
+      message: 'Cannot book a past date or time slot (Asia/Kolkata)',
+      path: ['startTime'],
+    }
+  );
 
 type BookingFormValues = z.infer<typeof bookingSchema>;
 
@@ -259,7 +272,7 @@ export function BookingModal({
   const [showOccurrenceList, setShowOccurrenceList] = useState<boolean>(false);
 
   const defaultDate = useMemo(() => {
-    return preselectedDate || new Date().toISOString().split('T')[0];
+    return preselectedDate || getCurrentKolkataDateString();
   }, [preselectedDate]);
 
   const {
@@ -416,8 +429,8 @@ export function BookingModal({
 
     const timer = setTimeout(async () => {
       try {
-        const startIso = new Date(`${formDate}T${formStartTime}:00`).toISOString();
-        const endIso = new Date(`${formDate}T${formEndTime}:00`).toISOString();
+        const startIso = new Date(`${formDate}T${formStartTime}:00+05:30`).toISOString();
+        const endIso = new Date(`${formDate}T${formEndTime}:00+05:30`).toISOString();
 
         const previewRes = await api.bookings.preview({
           resourceId: formResourceId,
@@ -564,8 +577,8 @@ export function BookingModal({
           onBookingSuccess();
         }
       } else {
-        const startDateTime = new Date(`${values.date}T${values.startTime}:00`).toISOString();
-        const endDateTime = new Date(`${values.date}T${values.endTime}:00`).toISOString();
+        const startDateTime = new Date(`${values.date}T${values.startTime}:00+05:30`).toISOString();
+        const endDateTime = new Date(`${values.date}T${values.endTime}:00+05:30`).toISOString();
 
         const res = await api.bookings.create(
           {
@@ -896,19 +909,18 @@ export function BookingModal({
               {/* Resource Selector (if not preselected) */}
               {!preselectedResource && (
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                  <label htmlFor="booking-resource-select" className="block text-xs font-bold text-gray-700 mb-1">
                     Select Facility or Room *
                   </label>
-                  <select
-                    {...register('resourceId')}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#F58220]/20 focus:border-[#F58220]"
-                  >
-                    {resources.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name} ({r.category} • Capacity: {r.capacity} • {r.building})
-                      </option>
-                    ))}
-                  </select>
+                  <input type="hidden" {...register('resourceId')} />
+                  <ResourceCombobox
+                    id="booking-resource-select"
+                    resources={resources}
+                    value={formResourceId}
+                    onChange={(selectedId) =>
+                      setValue('resourceId', selectedId, { shouldValidate: true, shouldDirty: true })
+                    }
+                  />
                   {errors.resourceId && (
                     <p className="text-[11px] text-red-600 mt-1">{errors.resourceId.message}</p>
                   )}
@@ -950,7 +962,7 @@ export function BookingModal({
                     <input
                       type="date"
                       {...register('date')}
-                      min={new Date().toISOString().split('T')[0]}
+                      min={getCurrentKolkataDateString()}
                       className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#F58220]/20 focus:border-[#F58220]"
                     />
                     {errors.date && (

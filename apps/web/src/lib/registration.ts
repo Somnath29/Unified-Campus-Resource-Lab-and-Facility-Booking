@@ -1,12 +1,7 @@
 import { z } from 'zod';
 
-export function buildRegisterSchema(demoMode: boolean) {
-  const baseEmail = z.string().trim().email('Please enter a valid email address.');
-  const emailSchema = demoMode
-    ? baseEmail
-    : baseEmail.refine((val) => val.toLowerCase().endsWith('@lpu.in'), {
-        message: 'Registration is restricted to official @lpu.in university emails.',
-      });
+export function buildRegisterSchema(_demoMode: boolean) {
+  const emailSchema = z.string().trim().email('Please enter a valid email address.');
 
   return z.object({
     email: emailSchema,

@@ -138,6 +138,23 @@ export class SeriesBookingService {
       // Track cumulative requested hours in this calendar week
       const currentWeekCumulative = weekAdditionalHours[weekKey] || 0;
 
+      // 0. Past-time check (Asia/Kolkata)
+      if (startUtc.getTime() < Date.now()) {
+        conflictCount++;
+        results.push({
+          date: occ.date,
+          startTime: occ.startTime,
+          endTime: occ.endTime,
+          durationMinutes: occ.durationMinutes,
+          sequenceNumber: occ.sequenceNumber,
+          status: 'CONFLICT',
+          isCreated: false,
+          reason: 'Cannot schedule an occurrence in the past (Asia/Kolkata).',
+          conflictReason: 'Past time slot',
+        });
+        continue;
+      }
+
       // A. Operating hours check
       const opCheck = validateOperatingHours(startUtc, endUtc, resource.operatingHours);
       if (!opCheck.valid) {
@@ -216,6 +233,41 @@ export class SeriesBookingService {
           isCreated: false,
           reason: 'Time slot overlaps with another reservation.',
           conflictReason: 'Overlapping reservation',
+        });
+        continue;
+      }
+
+      // C2. User overlapping active booking conflict (across different resources)
+      const userClash = await prisma.booking.findFirst({
+        where: {
+          userId: user.id,
+          status: {
+            in: [
+              BookingStatus.PENDING,
+              BookingStatus.APPROVED,
+              BookingStatus.CONFIRMED,
+              BookingStatus.CHECKED_IN,
+            ],
+          },
+          AND: [
+            { startTime: { lt: endUtc } },
+            { endTime: { gt: startUtc } },
+          ],
+        },
+      });
+
+      if (userClash) {
+        conflictCount++;
+        results.push({
+          date: occ.date,
+          startTime: occ.startTime,
+          endTime: occ.endTime,
+          durationMinutes: occ.durationMinutes,
+          sequenceNumber: occ.sequenceNumber,
+          status: 'CONFLICT',
+          isCreated: false,
+          reason: 'You already have an active reservation during this time window.',
+          conflictReason: 'User overlapping reservation',
         });
         continue;
       }
@@ -417,6 +469,22 @@ export class SeriesBookingService {
       const weekKey = weekRange.weekStartStr;
       const currentCumulative = weekAdditionalHours[weekKey] || 0;
 
+      // Past-time check (Asia/Kolkata)
+      if (startUtc.getTime() < Date.now()) {
+        plans.push({
+          occ,
+          startUtc,
+          endUtc,
+          initialStatus: BookingStatus.REJECTED,
+          autoReleaseMinutes: 15,
+          isValid: false,
+          status: 'CONFLICT',
+          reason: 'Cannot schedule an occurrence in the past (Asia/Kolkata).',
+          conflictReason: 'Past time slot',
+        });
+        continue;
+      }
+
       // Operating hours
       const opCheck = validateOperatingHours(startUtc, endUtc, resource.operatingHours);
       if (!opCheck.valid) {
@@ -492,6 +560,40 @@ export class SeriesBookingService {
           status: 'CONFLICT',
           reason: 'Time slot overlaps with another reservation.',
           conflictReason: 'Overlapping reservation',
+        });
+        continue;
+      }
+
+      // Existing user overlap clash (across different resources)
+      const userClash = await prisma.booking.findFirst({
+        where: {
+          userId: user.id,
+          status: {
+            in: [
+              BookingStatus.PENDING,
+              BookingStatus.APPROVED,
+              BookingStatus.CONFIRMED,
+              BookingStatus.CHECKED_IN,
+            ],
+          },
+          AND: [
+            { startTime: { lt: endUtc } },
+            { endTime: { gt: startUtc } },
+          ],
+        },
+      });
+
+      if (userClash) {
+        plans.push({
+          occ,
+          startUtc,
+          endUtc,
+          initialStatus: BookingStatus.REJECTED,
+          autoReleaseMinutes: 15,
+          isValid: false,
+          status: 'CONFLICT',
+          reason: 'You already have an active reservation during this time window.',
+          conflictReason: 'User overlapping reservation',
         });
         continue;
       }
@@ -581,6 +683,8 @@ export class SeriesBookingService {
       // All occurrences valid: execute atomic transaction
       const responsePayload = await prisma.$transaction(
         async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${user.id}, 0))`;
+
           // Double check concurrency overlaps inside transaction
           for (const p of plans) {
             const overlap = await tx.booking.findFirst({
@@ -605,6 +709,31 @@ export class SeriesBookingService {
               throw new ApiError(
                 409,
                 `Concurrent conflict detected for date ${p.occ.date}: slot was just reserved.`
+              );
+            }
+
+            const userOverlap = await tx.booking.findFirst({
+              where: {
+                userId: user.id,
+                status: {
+                  in: [
+                    BookingStatus.PENDING,
+                    BookingStatus.APPROVED,
+                    BookingStatus.CONFIRMED,
+                    BookingStatus.CHECKED_IN,
+                  ],
+                },
+                AND: [
+                  { startTime: { lt: p.endUtc } },
+                  { endTime: { gt: p.startUtc } },
+                ],
+              },
+            });
+
+            if (userOverlap) {
+              throw new ApiError(
+                409,
+                `User conflict detected for date ${p.occ.date}: you already have an active reservation during this time window.`
               );
             }
           }
@@ -759,6 +888,8 @@ export class SeriesBookingService {
     // Create series with valid occurrences
     const responsePayload = await prisma.$transaction(
       async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${user.id}, 0))`;
+
         // Create BookingSeries
         const series = await tx.bookingSeries.create({
           data: {
@@ -827,6 +958,40 @@ export class SeriesBookingService {
               isCreated: false,
               reason: 'Concurrent reservation conflict detected on this date.',
               conflictReason: 'Overlapping reservation',
+            });
+            continue;
+          }
+
+          const userOverlap = await tx.booking.findFirst({
+            where: {
+              userId: user.id,
+              status: {
+                in: [
+                  BookingStatus.PENDING,
+                  BookingStatus.APPROVED,
+                  BookingStatus.CONFIRMED,
+                  BookingStatus.CHECKED_IN,
+                ],
+              },
+              AND: [
+                { startTime: { lt: p.endUtc } },
+                { endTime: { gt: p.startUtc } },
+              ],
+            },
+          });
+
+          if (userOverlap) {
+            failCount++;
+            results.push({
+              date: p.occ.date,
+              startTime: p.occ.startTime,
+              endTime: p.occ.endTime,
+              durationMinutes: p.occ.durationMinutes,
+              sequenceNumber: p.occ.sequenceNumber,
+              status: 'CONFLICT',
+              isCreated: false,
+              reason: 'You already have an active reservation during this time window.',
+              conflictReason: 'User overlapping reservation',
             });
             continue;
           }

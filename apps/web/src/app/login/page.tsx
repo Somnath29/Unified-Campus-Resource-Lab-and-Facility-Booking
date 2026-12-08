@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Calendar,
@@ -68,8 +69,14 @@ export default function LoginPage() {
 
     try {
       if (mode === 'LOGIN') {
-        await login(email, password);
-        router.push('/');
+        const loggedInUser = await login(email, password);
+        if (loggedInUser?.role === 'ADMINISTRATOR') {
+          router.push('/admin');
+        } else if (loggedInUser?.role === 'DEPARTMENT_APPROVER') {
+          router.push('/approvals');
+        } else {
+          router.push('/');
+        }
       } else {
         const res = await register({
           email,
@@ -106,8 +113,14 @@ export default function LoginPage() {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      await demoLogin(demoRole);
-      router.push('/');
+      const loggedInUser = await demoLogin(demoRole);
+      if (loggedInUser?.role === 'ADMINISTRATOR') {
+        router.push('/admin');
+      } else if (loggedInUser?.role === 'DEPARTMENT_APPROVER') {
+        router.push('/approvals');
+      } else {
+        router.push('/');
+      }
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to sign in to demo account.');
     } finally {
@@ -437,17 +450,13 @@ export default function LoginPage() {
               )}
             </button>
 
-            {/* Switch Mode Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === 'LOGIN' ? 'REGISTER' : 'LOGIN');
-                setErrorMsg(null);
-              }}
-              className="w-full py-2.5 bg-white hover:bg-gray-50 border border-gray-300 text-gray-700 font-bold rounded-xl text-sm transition"
+            {/* Link to Dedicated Registration Page */}
+            <Link
+              href="/register"
+              className="w-full py-2.5 bg-white hover:bg-gray-50 border border-gray-300 text-gray-700 font-bold rounded-xl text-sm transition flex items-center justify-center"
             >
-              {mode === 'LOGIN' ? 'Create an Account' : 'Already have an account? Sign In'}
-            </button>
+              Create an Account
+            </Link>
           </form>
 
           {/* Email Notice Callout */}

@@ -61,7 +61,7 @@ export const POST = withErrorHandling(async (request: Request) => {
       department: data.department,
       designation: data.designation,
       phone: data.phone,
-      avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(data.name)}`,
+      avatarUrl: '/images/avatar-fallback.svg',
       isActive: !isFacultyRegistration,
       emailVerified: isFacultyRegistration ? false : isDemoMode,
       emailVerificationTokenHash: verificationTokenHash,

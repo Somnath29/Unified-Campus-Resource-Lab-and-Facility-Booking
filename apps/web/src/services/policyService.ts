@@ -289,7 +289,33 @@ export async function evaluateBookingPolicy({
   }
 
   // 6. Approval vs Auto-Confirmation Determination
-  if (user.role === Role.ADMINISTRATOR || user.role === Role.FACULTY) {
+  if (user.role === Role.ADMINISTRATOR) {
+    return {
+      allowed: true,
+      requiresApproval: false,
+      initialStatus: BookingStatus.CONFIRMED,
+      autoReleaseMinutes,
+      remainingWeeklyQuota: quota.remainingWeeklyQuota,
+      maxWeeklyHours: quota.maxWeeklyHours,
+      currentWeeklyHours: quota.currentWeeklyHours,
+    };
+  }
+
+  // For Faculty: honor resource.requiresApproval; direct-booking resources auto-confirm
+  if (user.role === Role.FACULTY) {
+    if (resource.requiresApproval) {
+      return {
+        allowed: true,
+        requiresApproval: true,
+        initialStatus: BookingStatus.PENDING,
+        reason: 'This facility requires department approver review and approval before confirmation.',
+        autoReleaseMinutes,
+        remainingWeeklyQuota: quota.remainingWeeklyQuota,
+        maxWeeklyHours: quota.maxWeeklyHours,
+        currentWeeklyHours: quota.currentWeeklyHours,
+      };
+    }
+
     return {
       allowed: true,
       requiresApproval: false,

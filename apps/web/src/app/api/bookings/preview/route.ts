@@ -8,6 +8,7 @@ import {
   getDayOfWeekInKolkata,
   getTimeStringInKolkata,
   getDateStringInKolkata,
+  getCurrentKolkataDateString,
   kolkataToUtc,
   addDaysKolkata,
   formatSlotTimeRange,
@@ -52,6 +53,9 @@ async function findAlternativeSlots(
 
       const candStartUtc = kolkataToUtc(dateStr, startHHMM);
       const candEndUtc = kolkataToUtc(dateStr, endHHMM);
+
+      // Skip past slots
+      if (candStartUtc.getTime() < Date.now()) continue;
 
       // Check operating hours
       const opCheck = validateOperatingHours(candStartUtc, candEndUtc, operatingHours);
@@ -154,6 +158,36 @@ export const POST = withErrorHandling(async (request: Request) => {
     date: start,
     prisma,
   });
+
+  // 1b. Past Date/Time Check (Asia/Kolkata)
+  if (start.getTime() < Date.now()) {
+    const alternativeSlots = await findAlternativeSlots(
+      resource.id,
+      getCurrentKolkataDateString(),
+      durationMinutes,
+      resource.operatingHours
+    );
+
+    return ok<BookingPreviewResponse>({
+      allowed: false,
+      decision: 'POLICY_REFUSAL',
+      requiresApproval: true,
+      initialStatus: BookingStatus.REJECTED,
+      reason: 'Cannot create a booking in the past. Please select a future date and time in Asia/Kolkata.',
+      remainingWeeklyQuota: quota.remainingWeeklyQuota,
+      maxWeeklyHours: quota.maxWeeklyHours,
+      currentWeeklyHours: quota.currentWeeklyHours,
+      policyMessages: ['Past dates and elapsed same-day time slots cannot be reserved.'],
+      alternativeSlots,
+      resource: {
+        id: resource.id,
+        name: resource.name,
+        capacity: resource.capacity,
+        operatingHours: resource.operatingHours,
+        department: resource.department,
+      },
+    });
+  }
 
   // 2. Check Resource Maintenance
   if (resource.isUnderMaintenance) {
@@ -313,6 +347,59 @@ export const POST = withErrorHandling(async (request: Request) => {
       maxWeeklyHours: quota.maxWeeklyHours,
       currentWeeklyHours: quota.currentWeeklyHours,
       policyMessages: ['The requested time window has an active overlapping reservation.'],
+      alternativeSlots,
+      resource: {
+        id: resource.id,
+        name: resource.name,
+        capacity: resource.capacity,
+        operatingHours: resource.operatingHours,
+        department: resource.department,
+      },
+    });
+  }
+
+  // 6b. User Overlapping Active Bookings Check (across different resources)
+  const userOverlappingBooking = await prisma.booking.findFirst({
+    where: {
+      userId: user.id,
+      status: {
+        in: [
+          BookingStatus.PENDING,
+          BookingStatus.APPROVED,
+          BookingStatus.CONFIRMED,
+          BookingStatus.CHECKED_IN,
+        ],
+      },
+      AND: [
+        { startTime: { lt: end } },
+        { endTime: { gt: start } },
+      ],
+    },
+    include: {
+      resource: {
+        select: { name: true },
+      },
+    },
+  });
+
+  if (userOverlappingBooking) {
+    const alternativeSlots = await findAlternativeSlots(
+      resource.id,
+      targetDateStr,
+      durationMinutes,
+      resource.operatingHours
+    );
+
+    return ok<BookingPreviewResponse>({
+      allowed: false,
+      decision: 'POLICY_REFUSAL',
+      requiresApproval: true,
+      initialStatus: BookingStatus.REJECTED,
+      reason: `You already have an active reservation (${userOverlappingBooking.bookingNumber} for ${userOverlappingBooking.resource?.name || 'another resource'}) during this time window.`,
+      remainingWeeklyQuota: quota.remainingWeeklyQuota,
+      maxWeeklyHours: quota.maxWeeklyHours,
+      currentWeeklyHours: quota.currentWeeklyHours,
+      policyMessages: ['Users cannot hold overlapping reservations across multiple resources.'],
       alternativeSlots,
       resource: {
         id: resource.id,

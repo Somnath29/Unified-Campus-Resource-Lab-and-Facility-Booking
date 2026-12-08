@@ -154,6 +154,9 @@ export async function findAlternativeSlots(
       const candStartUtc = kolkataToUtc(dateStr, startHHMM);
       const candEndUtc = kolkataToUtc(dateStr, endHHMM);
 
+      // Skip past slots
+      if (candStartUtc.getTime() < Date.now()) continue;
+
       // Check operating hours
       const opCheck = validateOperatingHours(candStartUtc, candEndUtc, operatingHours);
       if (!opCheck.valid) continue;
@@ -230,6 +233,13 @@ export class BookingService {
 
     if (end <= start) {
       throw new ApiError(400, 'End time must be strictly after start time.');
+    }
+
+    if (start.getTime() < Date.now()) {
+      throw new ApiError(
+        400,
+        'Cannot create a booking in the past. Please select a future date and time in Asia/Kolkata.'
+      );
     }
 
     const durationMinutes = (end.getTime() - start.getTime()) / (1000 * 60);
@@ -350,7 +360,11 @@ export class BookingService {
     // 7. Atomic Database Transaction with Exclusion Constraint Handling
     try {
       const txFn = async (tx: Prisma.TransactionClient) => {
-        // Double-check application-level overlapping bookings inside transaction
+        // Acquire transaction-scoped advisory lock per user to serialize concurrent
+        // cross-resource booking attempts by the same user without blocking other users.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${user.id}, 0))`;
+
+        // Double-check application-level overlapping bookings on the same resource inside transaction
         const overlapping = await tx.booking.findFirst({
           where: {
             resourceId: input.resourceId,
@@ -393,6 +407,57 @@ export class BookingService {
             409,
             `Slot conflict: The selected resource is already booked or reserved during this time window. (Conflicting slot: ${overlapping.startTime.toISOString()} to ${overlapping.endTime.toISOString()})`,
             { conflictingBookingId: overlapping.id }
+          );
+        }
+
+        // Prevent the same user from booking overlapping times across different resources
+        const userOverlap = await tx.booking.findFirst({
+          where: {
+            userId: user.id,
+            status: {
+              in: [
+                BookingStatus.PENDING,
+                BookingStatus.APPROVED,
+                BookingStatus.CONFIRMED,
+                BookingStatus.CHECKED_IN,
+              ],
+            },
+            AND: [
+              { startTime: { lt: end } },
+              { endTime: { gt: start } },
+            ],
+          },
+          include: {
+            resource: {
+              select: { name: true, code: true },
+            },
+          },
+        });
+
+        if (userOverlap) {
+          if (idempotencyKey) {
+            const existingKey = await tx.idempotencyKey.findUnique({
+              where: {
+                userId_key: {
+                  userId: user.id,
+                  key: idempotencyKey,
+                },
+              },
+            });
+            if (existingKey) {
+              const cached = JSON.parse(existingKey.responseBody);
+              return {
+                booking: cached.booking,
+                message: cached.message,
+                isIdempotentReplay: true,
+              };
+            }
+          }
+
+          throw new ApiError(
+            409,
+            `User conflict: You already have an active reservation (${userOverlap.bookingNumber} for ${userOverlap.resource?.name || 'another resource'}) during this time window.`,
+            { conflictingBookingId: userOverlap.id }
           );
         }
 
@@ -937,6 +1002,13 @@ export class BookingService {
       throw new ApiError(400, 'End time must be strictly after start time.');
     }
 
+    if (newStart.getTime() < Date.now()) {
+      throw new ApiError(
+        400,
+        'Cannot reschedule a booking into the past. Please select a future date and time in Asia/Kolkata.'
+      );
+    }
+
     const durationMinutes = (newEnd.getTime() - newStart.getTime()) / (1000 * 60);
     if (durationMinutes < 15) {
       throw new ApiError(400, 'Minimum booking duration is 15 minutes.');
@@ -1070,7 +1142,10 @@ export class BookingService {
     };
 
     const updatedBooking = await prisma.$transaction(async (tx) => {
-      // Re-verify overlap inside tx
+      // Acquire per-user advisory transaction lock to serialize against concurrent bookings
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${booking.userId}, 0))`;
+
+      // Re-verify resource overlap inside tx
       const txOverlap = await tx.booking.findFirst({
         where: {
           resourceId: targetResource.id,
@@ -1094,6 +1169,37 @@ export class BookingService {
         throw new ApiError(
           409,
           'Slot conflict: The selected resource was just reserved by another request during this time window.'
+        );
+      }
+
+      // Prevent overlapping active bookings for the same user across all resources
+      const txUserOverlap = await tx.booking.findFirst({
+        where: {
+          userId: booking.userId,
+          id: { not: booking.id },
+          status: {
+            in: [
+              BookingStatus.PENDING,
+              BookingStatus.APPROVED,
+              BookingStatus.CONFIRMED,
+              BookingStatus.CHECKED_IN,
+            ],
+          },
+          AND: [
+            { startTime: { lt: newEnd } },
+            { endTime: { gt: newStart } },
+          ],
+        },
+        include: {
+          resource: { select: { name: true, code: true } },
+        },
+      });
+
+      if (txUserOverlap) {
+        throw new ApiError(
+          409,
+          `User conflict: You already have an active reservation (${txUserOverlap.bookingNumber} for ${txUserOverlap.resource?.name || 'another resource'}) during this time window.`,
+          { conflictingBookingId: txUserOverlap.id }
         );
       }
 
@@ -1425,7 +1531,10 @@ export class BookingService {
 
     // Transaction execution
     const updated = await prisma.$transaction(async (tx) => {
-      // Re-verify overlap inside tx
+      // Acquire per-user advisory transaction lock to serialize against concurrent bookings
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${booking.userId}, 0))`;
+
+      // Re-verify resource overlap inside tx
       const txOverlap = await tx.booking.findFirst({
         where: {
           resourceId: booking.resourceId,
@@ -1449,6 +1558,37 @@ export class BookingService {
         throw new ApiError(
           409,
           'Cannot extend booking: The following time slot was just reserved by another user.'
+        );
+      }
+
+      // Prevent extension from overlapping another active booking belonging to the same user
+      const txUserOverlap = await tx.booking.findFirst({
+        where: {
+          userId: booking.userId,
+          id: { not: booking.id },
+          status: {
+            in: [
+              BookingStatus.PENDING,
+              BookingStatus.APPROVED,
+              BookingStatus.CONFIRMED,
+              BookingStatus.CHECKED_IN,
+            ],
+          },
+          AND: [
+            { startTime: { lt: newEnd } },
+            { endTime: { gt: currentEnd } },
+          ],
+        },
+        include: {
+          resource: { select: { name: true, code: true } },
+        },
+      });
+
+      if (txUserOverlap) {
+        throw new ApiError(
+          409,
+          `User conflict: Cannot extend booking because you already have an active reservation (${txUserOverlap.bookingNumber} for ${txUserOverlap.resource?.name || 'another resource'}) during this time window.`,
+          { conflictingBookingId: txUserOverlap.id }
         );
       }
 

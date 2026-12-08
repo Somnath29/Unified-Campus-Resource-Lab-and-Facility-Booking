@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import {
   Home,
@@ -17,6 +17,11 @@ import {
   BarChart3,
   ChevronRight,
   ShieldAlert,
+  Building2,
+  Sliders,
+  Clock,
+  Users,
+  Layers,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
@@ -29,6 +34,7 @@ interface SidebarProps {
 
 export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, logout, demoLogin } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [fetchedUnreadCount, setFetchedUnreadCount] = useState<number>(0);
@@ -86,36 +92,66 @@ export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount }:
     setMobileOpen(false);
   }, [pathname]);
 
-  const isRoleElevated = user?.role === 'DEPARTMENT_APPROVER' || user?.role === 'ADMINISTRATOR';
+  const isAdministrator = user?.role === 'ADMINISTRATOR';
+  const isApprover = user?.role === 'DEPARTMENT_APPROVER';
 
-  const navItems = [
-    { name: 'Dashboard', href: '/', icon: Home },
-    { name: 'Find Resources', href: '/resources', icon: Search },
-    { name: 'My Bookings', href: '/my-bookings', icon: Calendar },
-    { name: 'Campus Calendar', href: '/calendar', icon: CalendarDays },
-    ...(isRoleElevated
-      ? [
-          {
-            name: 'Approvals',
-            href: '/approvals',
-            icon: CheckSquare,
-            badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
-          },
-          {
-            name: 'Insights',
-            href: '/approvals/insights',
-            icon: BarChart3,
-          },
-        ]
-      : []),
-    {
-      name: 'Notifications',
-      href: '/notifications',
-      icon: Bell,
-      badge: effectiveUnreadCount > 0 ? effectiveUnreadCount : undefined,
-    },
-    { name: 'Profile', href: '/profile', icon: User },
-  ];
+  const handleRoleSwitch = async (role: UserRole) => {
+    await demoLogin(role);
+    if (role === 'ADMINISTRATOR') {
+      router.push('/admin');
+    } else if (role === 'DEPARTMENT_APPROVER') {
+      router.push('/approvals');
+    } else {
+      router.push('/');
+    }
+  };
+
+  const navItems = isAdministrator
+    ? [
+        { name: 'Admin Overview', href: '/admin', icon: Home },
+        { name: 'Users & Roles', href: '/admin/users', icon: Users },
+        { name: 'Resources', href: '/admin/resources', icon: Layers },
+        { name: 'Departments', href: '/admin/departments', icon: Building2 },
+        { name: 'System Bookings', href: '/admin/bookings', icon: Calendar },
+        { name: 'Policies', href: '/admin/policies', icon: Sliders },
+        { name: 'Timetable', href: '/admin/timetable', icon: Clock },
+        { name: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
+        {
+          name: 'Notifications',
+          href: '/notifications',
+          icon: Bell,
+          badge: effectiveUnreadCount > 0 ? effectiveUnreadCount : undefined,
+        },
+        { name: 'Profile', href: '/profile', icon: User },
+      ]
+    : [
+        { name: 'Dashboard', href: '/', icon: Home },
+        { name: 'Find Resources', href: '/resources', icon: Search },
+        { name: 'My Bookings', href: '/my-bookings', icon: Calendar },
+        { name: 'Campus Calendar', href: '/calendar', icon: CalendarDays },
+        ...(isApprover
+          ? [
+              {
+                name: 'Approvals',
+                href: '/approvals',
+                icon: CheckSquare,
+                badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
+              },
+              {
+                name: 'Insights',
+                href: '/approvals/insights',
+                icon: BarChart3,
+              },
+            ]
+          : []),
+        {
+          name: 'Notifications',
+          href: '/notifications',
+          icon: Bell,
+          badge: effectiveUnreadCount > 0 ? effectiveUnreadCount : undefined,
+        },
+        { name: 'Profile', href: '/profile', icon: User },
+      ];
 
   return (
     <>
@@ -209,23 +245,7 @@ export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount }:
             );
           })}
 
-          {/* Standalone Admin Portal Button */}
-          {(process.env.NEXT_PUBLIC_ADMIN_URL || process.env.NODE_ENV !== 'production') && (
-            <a
-              href={process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:5174'}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm text-[#F58220] bg-[#F58220]/10 hover:bg-[#F58220]/20 border border-[#F58220]/20 transition-all mt-3"
-            >
-              <div className="flex items-center gap-3">
-                <BarChart3 className="w-4 h-4 text-[#F58220]" />
-                <span>Admin Analytics App</span>
-              </div>
-              <span className="text-[10px] bg-[#C2410C] text-white font-bold px-1.5 py-0.5 rounded uppercase">
-                Vite
-              </span>
-            </a>
-          )}
+          {/* Quick Admin Link removed for non-admins; Admins use unified /admin */}
         </nav>
       </div>
 
@@ -240,7 +260,7 @@ export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount }:
           </div>
           <div className="grid grid-cols-2 gap-1 text-[11px]">
             <button
-              onClick={() => demoLogin('STUDENT')}
+              onClick={() => handleRoleSwitch('STUDENT')}
               className={`py-1 px-1.5 rounded font-medium text-center transition ${
                 user?.role === 'STUDENT'
                   ? 'bg-[#C2410C] text-white font-bold'
@@ -250,7 +270,7 @@ export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount }:
               Student
             </button>
             <button
-              onClick={() => demoLogin('FACULTY')}
+              onClick={() => handleRoleSwitch('FACULTY')}
               className={`py-1 px-1.5 rounded font-medium text-center transition ${
                 user?.role === 'FACULTY'
                   ? 'bg-[#F58220] text-white font-bold'
@@ -260,7 +280,7 @@ export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount }:
               Faculty
             </button>
             <button
-              onClick={() => demoLogin('DEPARTMENT_APPROVER')}
+              onClick={() => handleRoleSwitch('DEPARTMENT_APPROVER')}
               className={`py-1 px-1.5 rounded font-medium text-center transition ${
                 user?.role === 'DEPARTMENT_APPROVER'
                   ? 'bg-[#F58220] text-white font-bold'
@@ -270,7 +290,7 @@ export function Sidebar({ pendingApprovalsCount = 0, unreadNotificationsCount }:
               Approver
             </button>
             <button
-              onClick={() => demoLogin('ADMINISTRATOR')}
+              onClick={() => handleRoleSwitch('ADMINISTRATOR')}
               className={`py-1 px-1.5 rounded font-medium text-center transition ${
                 user?.role === 'ADMINISTRATOR'
                   ? 'bg-[#F58220] text-white font-bold'

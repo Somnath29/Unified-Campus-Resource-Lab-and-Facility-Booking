@@ -43,6 +43,7 @@ const ResourceDetailModal = dynamic(
 import { api } from '@/lib/api';
 import { ResourceDTO, ResourceListResponse, ResourceCategory } from '@lpu/shared';
 import { formatKolkataTimeRange } from '@/lib/timezone';
+import { getResourceFallbackImage, handleResourceImageError } from '@/lib/resource-images';
 
 const CATEGORIES: { label: string; value: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { label: 'All Categories', value: 'ALL', icon: Layers },
@@ -761,8 +762,9 @@ function ResourcesContent() {
                           <div className="flex items-center gap-3.5">
                             <div className="w-16 h-16 rounded-xl bg-gray-100 overflow-hidden shrink-0">
                               <img
-                                src={res.imageUrl || 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=300&q=80'}
+                                src={res.imageUrl || getResourceFallbackImage(res.category)}
                                 alt={res.name}
+                                onError={(e) => handleResourceImageError(e, res.category)}
                                 className="w-full h-full object-cover"
                               />
                             </div>
@@ -817,8 +819,9 @@ function ResourcesContent() {
                         {/* Image & Badges */}
                         <div className="relative h-44 w-full bg-gray-900">
                           <img
-                            src={res.imageUrl || 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=600&q=80'}
+                            src={res.imageUrl || getResourceFallbackImage(res.category)}
                             alt={res.name}
+                            onError={(e) => handleResourceImageError(e, res.category)}
                             className="w-full h-full object-cover"
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />

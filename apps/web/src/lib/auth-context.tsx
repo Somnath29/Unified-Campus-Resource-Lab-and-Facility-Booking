@@ -8,9 +8,9 @@ interface AuthContextType {
   user: UserDTO | null;
   token: string | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<UserDTO>;
   register: (data: any) => Promise<any>;
-  demoLogin: (role: UserRole) => Promise<void>;
+  demoLogin: (role: UserRole) => Promise<UserDTO>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -51,6 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setStoredToken(res.token);
       setToken(res.token);
       setUser(res.user);
+      return res.user;
     } finally {
       setIsLoading(false);
     }
@@ -78,6 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setStoredToken(res.token);
       setToken(res.token);
       setUser(res.user);
+      return res.user;
     } finally {
       setIsLoading(false);
     }

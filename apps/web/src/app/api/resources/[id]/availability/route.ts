@@ -138,6 +138,7 @@ export const GET = withErrorHandling(
     }
 
     // 5. Generate 48 30-Minute Slots from 00:00 to 24:00
+    const now = new Date();
     const slotDurationMinutes = 30;
     const totalSlots = (24 * 60) / slotDurationMinutes;
     const slots: AvailabilitySlot[] = [];
@@ -157,10 +158,11 @@ export const GET = withErrorHandling(
 
       const detectedConflicts: AvailabilitySlotStatus[] = [];
 
-      // Reason A: Outside Operating Hours
+      // Reason A: Outside Operating Hours or Elapsed Past Slot (Asia/Kolkata)
       const isOutsideHours =
         slotStartMin < openMinutes || slotEndMin > closeMinutes;
-      if (isOutsideHours) {
+      const isPastSlot = slotStartUtc.getTime() <= now.getTime();
+      if (isOutsideHours || isPastSlot) {
         detectedConflicts.push('outside_hours');
       }
 
@@ -200,7 +202,9 @@ export const GET = withErrorHandling(
 
       if (detectedConflicts.includes('outside_hours')) {
         primaryStatus = 'outside_hours';
-        primaryReason = 'Outside resource operating hours';
+        primaryReason = isOutsideHours
+          ? 'Outside resource operating hours'
+          : 'Time slot has already passed (Asia/Kolkata)';
       } else if (detectedConflicts.includes('maintenance')) {
         primaryStatus = 'maintenance';
         primaryReason =
