@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma';
-import { fail, ok, withErrorHandling } from '@/lib/api-response';
+import { created, fail, ok, withErrorHandling } from '@/lib/api-response';
 import { requireRole } from '@/lib/auth';
 import { Role } from '@prisma/client';
+import * as XLSX from 'xlsx';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,9 +30,55 @@ function parseDayOfWeek(raw: string): number | null {
   return DAY_NAME_MAP[trimmed] ?? null;
 }
 
-function isValidTime(t: string): boolean {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(t.trim());
+function normalizeTime(raw: unknown): string | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 && raw < 1) {
+    // Excel serial time fraction of a day
+    const totalMinutes = Math.round(raw * 24 * 60);
+    const hh = String(Math.floor(totalMinutes / 60) % 24).padStart(2, '0');
+    const mm = String(totalMinutes % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+  const s = String(raw ?? '').trim();
+  const match = s.match(/^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?$/);
+  if (!match) return null;
+  const h = parseInt(match[1], 10);
+  if (h < 0 || h > 23) return null;
+  return `${String(h).padStart(2, '0')}:${match[2]}`;
 }
+
+function normalizeHeader(h: string): string {
+  return h.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function pickField(row: Record<string, unknown>, aliases: string[]): string {
+  for (const key of Object.keys(row)) {
+    const norm = normalizeHeader(key);
+    if (aliases.includes(norm)) {
+      return String(row[key] ?? '').trim();
+    }
+  }
+  return '';
+}
+
+function pickRaw(row: Record<string, unknown>, aliases: string[]): unknown {
+  for (const key of Object.keys(row)) {
+    if (aliases.includes(normalizeHeader(key))) {
+      return row[key];
+    }
+  }
+  return '';
+}
+
+const ROOM_ALIASES = ['roomcode', 'resourcecode', 'resourcecodeclassroom', 'classroom', 'room'];
+const COURSE_CODE_ALIASES = ['coursecode', 'subjectcode'];
+const COURSE_NAME_ALIASES = ['coursename', 'subjectname', 'course'];
+const FACULTY_ALIASES = ['instructorname', 'faculty', 'instructor', 'teacher'];
+const DAY_ALIASES = ['dayofweek', 'day'];
+const START_ALIASES = ['starttime', 'start'];
+const END_ALIASES = ['endtime', 'end'];
+const DEPT_ALIASES = ['department', 'dept'];
+const SEMESTER_ALIASES = ['semester', 'sem'];
+const SECTION_ALIASES = ['section', 'sec'];
 
 export const POST = withErrorHandling(async (request: Request) => {
   const admin = await requireRole(request, Role.ADMINISTRATOR);
@@ -40,7 +87,12 @@ export const POST = withErrorHandling(async (request: Request) => {
 
   const file = formData.get('file');
   if (!file || !(file instanceof File)) {
-    return fail(400, 'A CSV file is required.');
+    return fail(400, 'A CSV or Excel (.xlsx) file is required.');
+  }
+
+  const fileName = (file.name || '').toLowerCase();
+  if (!fileName.endsWith('.csv') && !fileName.endsWith('.xlsx') && !fileName.endsWith('.xls')) {
+    return fail(400, 'Unsupported file format. Please upload a .csv or .xlsx file.');
   }
 
   const confirm =
@@ -51,34 +103,82 @@ export const POST = withErrorHandling(async (request: Request) => {
       ? replaceSemesterRaw.trim()
       : undefined;
 
-  const text = await file.text();
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-  if (lines.length < 2) {
-    return fail(400, 'CSV file must contain a header row and at least one data row.');
+  let rawRows: Record<string, unknown>[] = [];
+  try {
+    const buf = Buffer.from(await file.arrayBuffer());
+    const workbook = XLSX.read(buf, { type: 'buffer' });
+    const firstSheetName = workbook.SheetNames[0];
+    if (!firstSheetName) {
+      return fail(400, 'Uploaded file contains no sheets.');
+    }
+    const sheet = workbook.Sheets[firstSheetName];
+    rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+      defval: '',
+      raw: true,
+    });
+  } catch {
+    return fail(400, 'Unable to parse uploaded file. Verify it is a valid CSV or Excel (.xlsx) file.');
   }
 
-  const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
-  const requiredCols = ['roomcode', 'coursecode', 'coursename', 'instructorname', 'dayofweek', 'starttime', 'endtime'];
-  const missingCols = requiredCols.filter((c) => !headers.includes(c));
+  if (rawRows.length === 0) {
+    return fail(400, 'Uploaded file contains no data rows.');
+  }
+
+  const headerKeys = Object.keys(rawRows[0]).map(normalizeHeader);
+  const hasRoom = headerKeys.some((k) => ROOM_ALIASES.includes(k));
+  const hasCourseCode = headerKeys.some((k) => COURSE_CODE_ALIASES.includes(k));
+  const hasCourseName = headerKeys.some((k) => COURSE_NAME_ALIASES.includes(k));
+  const hasDay = headerKeys.some((k) => DAY_ALIASES.includes(k));
+  const hasStart = headerKeys.some((k) => START_ALIASES.includes(k));
+  const hasEnd = headerKeys.some((k) => END_ALIASES.includes(k));
+
+  const missingCols: string[] = [];
+  if (!hasRoom) missingCols.push('Resource Code / Classroom (or roomCode)');
+  if (!hasCourseCode) missingCols.push('Course Code');
+  if (!hasCourseName) missingCols.push('Course Name');
+  if (!hasDay) missingCols.push('Day');
+  if (!hasStart) missingCols.push('Start Time');
+  if (!hasEnd) missingCols.push('End Time');
+
   if (missingCols.length > 0) {
-    return fail(400, `Missing required CSV columns: ${missingCols.join(', ')}`);
+    return fail(400, `Missing required columns: ${missingCols.join(', ')}`);
   }
 
-  const colIdx = (name: string) => headers.indexOf(name);
-  const resources = await prisma.resource.findMany({
-    where: { deletedAt: null },
-    select: { id: true, code: true, department: true },
-  });
-  const resourceByCode = new Map(resources.map((r) => [r.code.toUpperCase(), r]));
+  const [resources, existingEntries] = await Promise.all([
+    prisma.resource.findMany({
+      where: { deletedAt: null },
+      select: { id: true, code: true, name: true, department: true, isAvailableNow: true },
+    }),
+    prisma.timetableEntry.findMany({
+      select: {
+        id: true,
+        resourceId: true,
+        dayOfWeek: true,
+        startTime: true,
+        endTime: true,
+        courseCode: true,
+        semester: true,
+        section: true,
+      },
+    }),
+  ]);
 
-  const errors: Array<{ rowIndex: number; error: string }> = [];
+  const resourceByCode = new Map(resources.map((r) => [r.code.toUpperCase(), r]));
+  const activeExisting = replaceSemester
+    ? existingEntries.filter((e) => e.semester !== replaceSemester)
+    : existingEntries;
+
+  const errors: Array<{
+    rowIndex: number;
+    error: string;
+    type: 'INVALID' | 'DUPLICATE' | 'CONFLICT';
+  }> = [];
+
   const validRows: Array<{
+    rowIndex: number;
     resourceId: string;
     roomCode: string;
+    resourceName: string;
     courseCode: string;
     courseName: string;
     instructorName: string;
@@ -91,45 +191,123 @@ export const POST = withErrorHandling(async (request: Request) => {
     section: string;
   }> = [];
 
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(',').map((c) => c.trim());
-    const roomCode = cols[colIdx('roomcode')] || '';
-    const courseCode = cols[colIdx('coursecode')] || '';
-    const courseName = cols[colIdx('coursename')] || '';
-    const instructorName = cols[colIdx('instructorname')] || '';
-    const dayRaw = cols[colIdx('dayofweek')] || '';
-    const startTime = cols[colIdx('starttime')] || '';
-    const endTime = cols[colIdx('endtime')] || '';
-    const department =
-      colIdx('department') >= 0 && cols[colIdx('department')]
-        ? cols[colIdx('department')]
-        : '';
-    const semester =
-      (colIdx('semester') >= 0 && cols[colIdx('semester')]) || replaceSemester || 'Current';
-    const section = (colIdx('section') >= 0 && cols[colIdx('section')]) || 'A';
+  const seenKeys = new Set<string>();
+  let duplicateCount = 0;
+  let conflictCount = 0;
+
+  for (let idx = 0; idx < rawRows.length; idx++) {
+    const rowNumber = idx + 2; // 1-indexed spreadsheet row (after header)
+    const row = rawRows[idx];
+
+    const roomCode = pickField(row, ROOM_ALIASES);
+    const courseCode = pickField(row, COURSE_CODE_ALIASES);
+    const courseName = pickField(row, COURSE_NAME_ALIASES);
+    const instructorName = pickField(row, FACULTY_ALIASES) || 'TBA';
+    const dayRaw = pickField(row, DAY_ALIASES);
+    const startTime = normalizeTime(pickRaw(row, START_ALIASES));
+    const endTime = normalizeTime(pickRaw(row, END_ALIASES));
+    const department = pickField(row, DEPT_ALIASES);
+    const semester = pickField(row, SEMESTER_ALIASES) || replaceSemester || 'Current';
+    const section = pickField(row, SECTION_ALIASES) || 'A';
+
+    if (!roomCode || !courseCode || !courseName) {
+      errors.push({
+        rowIndex: rowNumber,
+        type: 'INVALID',
+        error: 'Resource Code, Course Code, and Course Name are required.',
+      });
+      continue;
+    }
 
     const resource = resourceByCode.get(roomCode.toUpperCase());
     if (!resource) {
-      errors.push({ rowIndex: i, error: `Unknown roomCode "${roomCode}"` });
-      continue;
-    }
-    if (!courseCode || !courseName || !instructorName) {
-      errors.push({ rowIndex: i, error: 'courseCode, courseName, and instructorName are required' });
-      continue;
-    }
-    const dayOfWeek = parseDayOfWeek(dayRaw);
-    if (dayOfWeek === null) {
-      errors.push({ rowIndex: i, error: `Invalid dayOfWeek "${dayRaw}"` });
-      continue;
-    }
-    if (!isValidTime(startTime) || !isValidTime(endTime) || startTime >= endTime) {
-      errors.push({ rowIndex: i, error: `Invalid time range "${startTime}-${endTime}"` });
+      errors.push({
+        rowIndex: rowNumber,
+        type: 'INVALID',
+        error: `Unknown or inactive resource code "${roomCode}".`,
+      });
       continue;
     }
 
+    const dayOfWeek = parseDayOfWeek(dayRaw);
+    if (dayOfWeek === null) {
+      errors.push({
+        rowIndex: rowNumber,
+        type: 'INVALID',
+        error: `Invalid day "${dayRaw}". Use Monday-Sunday or 0-6.`,
+      });
+      continue;
+    }
+
+    if (!startTime || !endTime || startTime >= endTime) {
+      errors.push({
+        rowIndex: rowNumber,
+        type: 'INVALID',
+        error: `Invalid time range (Start Time must precede End Time in HH:mm format).`,
+      });
+      continue;
+    }
+
+    if (!semester || semester.length > 50 || !section || section.length > 30) {
+      errors.push({
+        rowIndex: rowNumber,
+        type: 'INVALID',
+        error: 'Invalid semester or section value.',
+      });
+      continue;
+    }
+
+    const dedupeKey = `${resource.id}|${dayOfWeek}|${startTime}|${endTime}|${courseCode.toUpperCase()}|${section.toUpperCase()}`;
+    if (seenKeys.has(dedupeKey)) {
+      duplicateCount++;
+      errors.push({
+        rowIndex: rowNumber,
+        type: 'DUPLICATE',
+        error: `Duplicate entry for ${resource.code} (${courseCode} ${startTime}-${endTime}).`,
+      });
+      continue;
+    }
+
+    const batchOverlap = validRows.find(
+      (v) =>
+        v.resourceId === resource.id &&
+        v.dayOfWeek === dayOfWeek &&
+        startTime < v.endTime &&
+        endTime > v.startTime
+    );
+    if (batchOverlap) {
+      conflictCount++;
+      errors.push({
+        rowIndex: rowNumber,
+        type: 'CONFLICT',
+        error: `Overlaps with row ${batchOverlap.rowIndex} (${batchOverlap.courseCode} ${batchOverlap.startTime}-${batchOverlap.endTime}) in ${resource.code}.`,
+      });
+      continue;
+    }
+
+    const dbOverlap = activeExisting.find(
+      (e) =>
+        e.resourceId === resource.id &&
+        e.dayOfWeek === dayOfWeek &&
+        startTime < e.endTime &&
+        endTime > e.startTime
+    );
+    if (dbOverlap) {
+      conflictCount++;
+      errors.push({
+        rowIndex: rowNumber,
+        type: 'CONFLICT',
+        error: `Overlaps with existing timetable class ${dbOverlap.courseCode} (${dbOverlap.startTime}-${dbOverlap.endTime}) in ${resource.code}.`,
+      });
+      continue;
+    }
+
+    seenKeys.add(dedupeKey);
     validRows.push({
+      rowIndex: rowNumber,
       resourceId: resource.id,
       roomCode: resource.code,
+      resourceName: resource.name,
       courseCode,
       courseName,
       instructorName,
@@ -143,12 +321,16 @@ export const POST = withErrorHandling(async (request: Request) => {
     });
   }
 
+  const invalidOnlyCount = errors.filter((e) => e.type === 'INVALID').length;
+
   if (!confirm) {
     return ok({
       summary: {
-        total: lines.length - 1,
+        total: rawRows.length,
         valid: validRows.length,
-        invalid: errors.length,
+        invalid: invalidOnlyCount,
+        duplicates: duplicateCount,
+        conflicts: conflictCount,
       },
       totalRows: validRows.length,
       preview: validRows,
@@ -188,16 +370,26 @@ export const POST = withErrorHandling(async (request: Request) => {
         userId: admin.id,
         entityType: 'TimetableEntry',
         entityId: replaceSemester || 'batch',
-        details: `Imported ${result.count} timetable entries${replaceSemester ? ` (replaced semester ${replaceSemester})` : ''}`,
+        details: `Imported ${result.count} timetable entries${
+          replaceSemester ? ` (replaced semester ${replaceSemester})` : ''
+        }`,
       },
     });
 
     return result.count;
   });
 
-  return ok({
+  return created({
     created: createdCount,
     createdCount,
+    rejectedCount: errors.length,
     errors,
+    summary: {
+      total: rawRows.length,
+      valid: validRows.length,
+      invalid: invalidOnlyCount,
+      duplicates: duplicateCount,
+      conflicts: conflictCount,
+    },
   });
 });

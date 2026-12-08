@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { created, fail, withErrorHandling } from '@/lib/api-response';
+import { created, fail, ok, withErrorHandling } from '@/lib/api-response';
 import { requireRole } from '@/lib/auth';
 import { Role } from '@prisma/client';
 import { z } from 'zod';
@@ -70,3 +70,87 @@ export const POST = withErrorHandling(
     return created({ maintenance });
   }
 );
+
+const toggleMaintenanceSchema = z.object({
+  isUnderMaintenance: z.boolean({
+    required_error: 'isUnderMaintenance boolean is required.',
+    invalid_type_error: 'isUnderMaintenance must be a boolean.',
+  }),
+  maintenanceReason: z
+    .string()
+    .trim()
+    .max(300, 'maintenanceReason cannot exceed 300 characters.')
+    .nullable()
+    .optional(),
+});
+
+async function handleToggleMaintenance(
+  request: Request,
+  { params }: { params: { id: string } }
+) {
+  const admin = await requireRole(request, Role.ADMINISTRATOR);
+  const { id } = params;
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object') {
+    return fail(400, 'Valid JSON request body is required.');
+  }
+
+  const parsed = toggleMaintenanceSchema.safeParse(body);
+  if (!parsed.success) {
+    return fail(400, parsed.error.errors[0]?.message || 'Invalid maintenance payload.');
+  }
+
+  const existing = await prisma.resource.findUnique({ where: { id } });
+  if (!existing || existing.deletedAt) {
+    return fail(404, 'Resource not found.');
+  }
+
+  const nextReason = parsed.data.isUnderMaintenance
+    ? parsed.data.maintenanceReason?.trim() || 'Scheduled maintenance by Admin'
+    : null;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const resource = await tx.resource.update({
+      where: { id },
+      data: {
+        isUnderMaintenance: parsed.data.isUnderMaintenance,
+        maintenanceReason: nextReason,
+      },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        isUnderMaintenance: true,
+        maintenanceReason: true,
+        isAvailableNow: true,
+        updatedAt: true,
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        action: parsed.data.isUnderMaintenance
+          ? 'RESOURCE_MAINTENANCE_ENABLED'
+          : 'RESOURCE_MAINTENANCE_CLEARED',
+        userId: admin.id,
+        entityType: 'Resource',
+        entityId: id,
+        details: parsed.data.isUnderMaintenance
+          ? `Enabled maintenance on ${resource.name} (${resource.code}): ${nextReason}`
+          : `Cleared maintenance on ${resource.name} (${resource.code})`,
+      },
+    });
+
+    return resource;
+  });
+
+  return ok({
+    resource: updated,
+    message: parsed.data.isUnderMaintenance
+      ? `${updated.name} placed under maintenance.`
+      : `${updated.name} maintenance cleared.`,
+  });
+}
+
+export const PUT = withErrorHandling(handleToggleMaintenance);
+export const PATCH = withErrorHandling(handleToggleMaintenance);

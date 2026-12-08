@@ -1,35 +1,97 @@
 import { prisma } from '@/lib/prisma';
 import { BookingStatus, ResourceCategory } from '@prisma/client';
 
+export type AnalyticsPeriod = 'month' | '7d' | '30d' | 'custom';
+
 export interface AdminAnalyticsFilters {
   departmentId?: string;
   category?: string;
+  period?: AnalyticsPeriod;
   startDate?: string;
   endDate?: string;
 }
 
 export function parseAnalyticsFilters(url: string): AdminAnalyticsFilters {
   const { searchParams } = new URL(url);
+  const rawPeriod = searchParams.get('period') as AnalyticsPeriod | null;
+  const period: AnalyticsPeriod =
+    rawPeriod === '7d' || rawPeriod === '30d' || rawPeriod === 'month' || rawPeriod === 'custom'
+      ? rawPeriod
+      : searchParams.get('startDate') || searchParams.get('endDate')
+      ? 'custom'
+      : 'month';
+
   return {
     departmentId: searchParams.get('departmentId') || undefined,
     category: searchParams.get('category') || undefined,
+    period,
     startDate: searchParams.get('startDate') || undefined,
     endDate: searchParams.get('endDate') || undefined,
   };
 }
 
-function buildDateRange(filters: AdminAnalyticsFilters) {
-  const now = new Date();
-  const end = filters.endDate ? new Date(filters.endDate) : now;
-  const start = filters.startDate
-    ? new Date(filters.startDate)
-    : new Date(end.getTime() - 30 * 86400000);
+function getKolkataParts(date: Date) {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    hour12: false,
+  });
+  const parts = fmt.formatToParts(date);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || '00';
+  return {
+    year: parseInt(get('year'), 10),
+    month: parseInt(get('month'), 10),
+    day: parseInt(get('day'), 10),
+    hour: parseInt(get('hour'), 10) % 24,
+  };
+}
+
+export function buildDateRange(filters: AdminAnalyticsFilters, nowInput = new Date()) {
+  const now = nowInput;
+  const period = filters.period || (filters.startDate || filters.endDate ? 'custom' : 'month');
+
+  let start: Date;
+  let end: Date;
+
+  if (period === 'custom' && (filters.startDate || filters.endDate)) {
+    start = filters.startDate
+      ? new Date(
+          filters.startDate.includes('T')
+            ? filters.startDate
+            : `${filters.startDate}T00:00:00+05:30`
+        )
+      : new Date(now.getTime() - 30 * 86400000);
+    end = filters.endDate
+      ? new Date(
+          filters.endDate.includes('T')
+            ? filters.endDate
+            : `${filters.endDate}T23:59:59.999+05:30`
+        )
+      : now;
+  } else if (period === '7d') {
+    end = now;
+    start = new Date(now.getTime() - 7 * 86400000);
+  } else if (period === '30d') {
+    end = now;
+    start = new Date(now.getTime() - 30 * 86400000);
+  } else {
+    // Current calendar month in Asia/Kolkata (includes today's & upcoming month bookings)
+    const kp = getKolkataParts(now);
+    const mm = String(kp.month).padStart(2, '0');
+    const lastDay = new Date(kp.year, kp.month, 0).getDate();
+    start = new Date(`${kp.year}-${mm}-01T00:00:00+05:30`);
+    end = new Date(`${kp.year}-${mm}-${String(lastDay).padStart(2, '0')}T23:59:59.999+05:30`);
+  }
+
   const days = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / 86400000));
-  return { start, end, days };
+  return { start, end, days, period };
 }
 
 async function fetchFilteredResourcesAndBookings(filters: AdminAnalyticsFilters) {
-  const { start, end, days } = buildDateRange(filters);
+  const { start, end, days, period } = buildDateRange(filters);
 
   const resourceWhere: any = { deletedAt: null };
   if (filters.departmentId) {
@@ -59,20 +121,23 @@ async function fetchFilteredResourcesAndBookings(filters: AdminAnalyticsFilters)
           },
         });
 
-  return { resources, bookings, days };
+  return { resources, bookings, days, start, end, period };
 }
 
-const ACTIVE_UTIL_STATUSES: BookingStatus[] = [
+export const ACTIVE_UTIL_STATUSES: BookingStatus[] = [
   BookingStatus.CONFIRMED,
+  BookingStatus.APPROVED,
   BookingStatus.CHECKED_IN,
   BookingStatus.COMPLETED,
-  BookingStatus.NO_SHOW,
 ];
 
-export async function getAdminUtilisation(filters: AdminAnalyticsFilters) {
-  const { resources, bookings, days } = await fetchFilteredResourcesAndBookings(filters);
+export function computeUtilisationMetrics(
+  resources: Array<{ id: string; name: string; code: string }>,
+  bookings: Array<{ resourceId: string; status: BookingStatus; startTime: Date; endTime: Date }>,
+  days: number
+) {
+  // Standard 12h/day campus operating window across active resources
   const availableHours = resources.length * days * 12;
-
   const hoursByResource = new Map<string, number>();
   let bookedHours = 0;
 
@@ -108,15 +173,32 @@ export async function getAdminUtilisation(filters: AdminAnalyticsFilters) {
   };
 }
 
+export function computeNoShowMetrics(bookings: Array<{ status: BookingStatus }>) {
+  // Eligible finished bookings where check-in/no-show outcome was evaluated
+  const eligible = bookings.filter(
+    (b) => b.status === BookingStatus.COMPLETED || b.status === BookingStatus.NO_SHOW
+  );
+  const noShows = eligible.filter((b) => b.status === BookingStatus.NO_SHOW).length;
+  const total = eligible.length;
+  const rate = total > 0 ? Math.round((noShows / total) * 1000) / 10 : 0;
+  return { rate, noShows, total };
+}
+
+export async function getAdminUtilisation(filters: AdminAnalyticsFilters) {
+  const { resources, bookings, days, start, end, period } =
+    await fetchFilteredResourcesAndBookings(filters);
+  const metrics = computeUtilisationMetrics(resources, bookings, days);
+  return {
+    ...metrics,
+    period,
+    startDate: start.toISOString(),
+    endDate: end.toISOString(),
+  };
+}
+
 export async function getAdminNoShowRate(filters: AdminAnalyticsFilters) {
   const { bookings } = await fetchFilteredResourcesAndBookings(filters);
-  const relevant = bookings.filter(
-    (b) => b.status !== BookingStatus.PENDING && b.status !== BookingStatus.CANCELLED
-  );
-  const noShows = relevant.filter((b) => b.status === BookingStatus.NO_SHOW).length;
-  const total = relevant.length;
-  const rate = total > 0 ? Math.round((noShows / total) * 100) : 0;
-  return { rate, noShows, total };
+  return computeNoShowMetrics(bookings);
 }
 
 export async function getAdminPeakHours(filters: AdminAnalyticsFilters) {
@@ -125,8 +207,8 @@ export async function getAdminPeakHours(filters: AdminAnalyticsFilters) {
 
   for (const b of bookings) {
     if (!ACTIVE_UTIL_STATUSES.includes(b.status)) continue;
-    const startH = b.startTime.getHours();
-    const endH = b.endTime.getHours();
+    const startH = getKolkataParts(b.startTime).hour;
+    const endH = getKolkataParts(b.endTime).hour;
     for (let h = startH; h <= endH && h < 24; h++) {
       counts[h] += 1;
     }
@@ -144,9 +226,10 @@ export async function getAdminPeakHours(filters: AdminAnalyticsFilters) {
 
 export async function getAdminIdleResources(filters: AdminAnalyticsFilters) {
   const util = await getAdminUtilisation(filters);
+  // Idle resources = active resources with zero qualifying booked hours in the period
   return util.byResource
-    .filter((r) => r.utilisation < 20)
-    .sort((a, b) => a.utilisation - b.utilisation);
+    .filter((r) => r.bookedHours === 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 async function getResourceBookingRanking(filters: AdminAnalyticsFilters, order: 'top' | 'bottom') {
@@ -178,7 +261,13 @@ async function getResourceBookingRanking(filters: AdminAnalyticsFilters, order: 
     };
   });
 
-  list.sort((a, b) => (order === 'top' ? b.bookings - a.bookings : a.bookings - b.bookings));
+  if (order === 'top') {
+    const withBookings = list.filter((item) => item.bookings > 0);
+    withBookings.sort((a, b) => b.bookings - a.bookings || b.bookedHours - a.bookedHours);
+    return withBookings.slice(0, 10);
+  }
+
+  list.sort((a, b) => a.bookings - b.bookings || a.bookedHours - b.bookedHours);
   return list.slice(0, 10);
 }
 

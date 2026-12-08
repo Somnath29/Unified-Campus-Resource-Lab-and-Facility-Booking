@@ -95,6 +95,16 @@ export default function AdminResourcesPage() {
     }
   };
 
+  const safeParseJson = async (res: Response) => {
+    const text = await res.text();
+    if (!text) return {};
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { error: `Unexpected server response (HTTP ${res.status})` };
+    }
+  };
+
   const handleToggleMaintenance = async (r: any) => {
     setFeedback(null);
     setError(null);
@@ -108,9 +118,9 @@ export default function AdminResourcesPage() {
           maintenanceReason: !r.isUnderMaintenance ? 'Scheduled maintenance by Admin' : null,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update maintenance status');
-      setFeedback(`${r.name} maintenance mode ${!r.isUnderMaintenance ? 'enabled' : 'cleared'}.`);
+      const data = await safeParseJson(res);
+      if (!res.ok) throw new Error(data.error || `Failed to update maintenance status (HTTP ${res.status})`);
+      setFeedback(data.message || `${r.name} maintenance mode ${!r.isUnderMaintenance ? 'enabled' : 'cleared'}.`);
       loadResources();
     } catch (err: any) {
       setError(err.message);

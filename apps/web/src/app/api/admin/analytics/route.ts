@@ -3,6 +3,7 @@ import { ok, withErrorHandling } from '@/lib/api-response';
 import { requireRole } from '@/lib/auth';
 import { BookingStatus, Role } from '@prisma/client';
 import {
+  buildDateRange,
   getAdminIdleResources,
   getAdminNoShowRate,
   getAdminQuotaUsage,
@@ -16,6 +17,8 @@ export const dynamic = 'force-dynamic';
 export const GET = withErrorHandling(async (request: Request) => {
   await requireRole(request, Role.ADMINISTRATOR);
   const filters = parseAnalyticsFilters(request.url);
+  const { start, end, period } = buildDateRange(filters);
+  const dateWhere = { startTime: { gte: start, lte: end } };
 
   const [
     util,
@@ -32,11 +35,19 @@ export const GET = withErrorHandling(async (request: Request) => {
     getAdminNoShowRate(filters),
     getAdminIdleResources(filters),
     getAdminQuotaUsage(filters),
-    prisma.booking.count(),
-    prisma.booking.count({ where: { status: BookingStatus.PENDING } }),
+    prisma.booking.count({ where: dateWhere }),
+    prisma.booking.count({ where: { ...dateWhere, status: BookingStatus.PENDING } }),
     prisma.booking.count({
       where: {
-        status: { in: [BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN, BookingStatus.COMPLETED] },
+        ...dateWhere,
+        status: {
+          in: [
+            BookingStatus.CONFIRMED,
+            BookingStatus.APPROVED,
+            BookingStatus.CHECKED_IN,
+            BookingStatus.COMPLETED,
+          ],
+        },
       },
     }),
     prisma.user.count(),
@@ -49,6 +60,9 @@ export const GET = withErrorHandling(async (request: Request) => {
   }
 
   return ok({
+    period,
+    startDate: start.toISOString(),
+    endDate: end.toISOString(),
     utilisation: {
       booked: util.bookedHours,
       available: util.availableHours,
