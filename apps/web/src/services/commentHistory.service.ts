@@ -219,11 +219,45 @@ export async function addBookingComment(
         },
       });
 
-      // Notify approvers that info was provided
-      const approvers = await tx.user.findMany({
-        where: { role: { in: [Role.DEPARTMENT_APPROVER, Role.ADMINISTRATOR] } },
-        select: { id: true },
-      });
+      // Notify relevant approvers that info was provided (department-specific -> Generic -> Admin)
+      const deptMatch = booking.resource?.department || booking.departmentId || '';
+      let approvers = deptMatch
+        ? await tx.user.findMany({
+            where: {
+              isActive: true,
+              isAway: false,
+              role: Role.DEPARTMENT_APPROVER,
+              approverAssignments: {
+                some: {
+                  department: {
+                    OR: [{ id: deptMatch }, { name: deptMatch }, { code: deptMatch }],
+                  },
+                },
+              },
+            },
+            select: { id: true },
+          })
+        : [];
+
+      if (approvers.length === 0) {
+        approvers = await tx.user.findMany({
+          where: {
+            isActive: true,
+            isAway: false,
+            role: Role.DEPARTMENT_APPROVER,
+            designation: 'Generic Campus Approver',
+          },
+          select: { id: true },
+        });
+      }
+
+      if (approvers.length === 0) {
+        approvers = await tx.user.findMany({
+          where: { isActive: true, role: Role.ADMINISTRATOR },
+          select: { id: true },
+        });
+      }
+
       for (const app of approvers) {
         await tx.notification.create({
           data: {

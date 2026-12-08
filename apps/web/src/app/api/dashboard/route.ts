@@ -33,7 +33,7 @@ export const GET = withErrorHandling(async (request: Request) => {
       where: {
         userId: user.id,
         startTime: { gte: now },
-        status: { in: [BookingStatus.CONFIRMED, BookingStatus.APPROVED, BookingStatus.CHECKED_IN, BookingStatus.PENDING] },
+        status: { in: [BookingStatus.CONFIRMED, BookingStatus.APPROVED, BookingStatus.CHECKED_IN, BookingStatus.PENDING, BookingStatus.NEEDS_INFO] },
       },
     }),
     prisma.booking.count({
@@ -45,7 +45,7 @@ export const GET = withErrorHandling(async (request: Request) => {
     prisma.booking.count({
       where: {
         userId: user.id,
-        status: BookingStatus.PENDING,
+        status: { in: [BookingStatus.PENDING, BookingStatus.NEEDS_INFO] },
       },
     }),
     prisma.booking.count({

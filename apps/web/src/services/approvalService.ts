@@ -574,7 +574,7 @@ export async function processApprovalAction(params: ApprovalActionParams) {
           title: `Action Needed: ${booking.resource.name}`,
           message: `Approver requested details for #${booking.bookingNumber}: "${questionText}". Please reply from My Bookings.`,
           type: 'APPROVAL',
-          link: '/my-bookings',
+          link: '/my-bookings?tab=PENDING',
         },
       });
 

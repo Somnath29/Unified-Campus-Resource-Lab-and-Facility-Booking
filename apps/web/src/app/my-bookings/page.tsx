@@ -92,7 +92,15 @@ function OfferCountdownTimer({
 }
 
 export default function MyBookingsPage() {
-  const [activeTab, setActiveTab] = useState<MyBookingsTab>('UPCOMING');
+  const [activeTab, setActiveTab] = useState<MyBookingsTab>(() => {
+    if (typeof window !== 'undefined') {
+      const tab = new URLSearchParams(window.location.search).get('tab')?.toUpperCase();
+      if (tab === 'PENDING' || tab === 'PAST' || tab === 'CANCELLED' || tab === 'WAITLIST' || tab === 'UPCOMING') {
+        return tab as MyBookingsTab;
+      }
+    }
+    return 'UPCOMING';
+  });
   const [bookings, setBookings] = useState<BookingListItemDTO[]>([]);
   const [waitlistEntries, setWaitlistEntries] = useState<WaitlistEntryDTO[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -348,7 +356,7 @@ export default function MyBookingsPage() {
       case 'NEEDS_INFO':
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
-            <AlertCircle className="w-3 h-3 text-amber-700" /> Info Requested
+            <AlertCircle className="w-3 h-3 text-amber-700" /> ACTION REQUIRED • CLARIFICATION REQUESTED
           </span>
         );
       case 'COMPLETED':
@@ -782,7 +790,7 @@ export default function MyBookingsPage() {
                         <div className="space-y-1">
                           <span className="font-extrabold flex items-center gap-1.5 text-amber-800">
                             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                            Action Required: Information Requested by Approver
+                            ACTION REQUIRED • CLARIFICATION REQUESTED
                           </span>
                           <p className="text-[11px] text-amber-800 leading-snug">
                             {(booking as any).approvalNotes || 'Please provide clarification regarding this booking to proceed.'}
@@ -790,9 +798,9 @@ export default function MyBookingsPage() {
                         </div>
                         <button
                           onClick={() => handleOpenDetails(booking)}
-                          className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-lg shrink-0 transition"
+                          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-lg shrink-0 transition"
                         >
-                          Reply Now
+                          Respond to Approver
                         </button>
                       </div>
                     )}

@@ -1786,7 +1786,7 @@ export class BookingService {
     } else if (tab === 'PENDING') {
       whereCondition = {
         userId: user.id,
-        status: BookingStatus.PENDING,
+        status: { in: [BookingStatus.PENDING, BookingStatus.NEEDS_INFO] },
       };
     } else if (tab === 'PAST') {
       whereCondition = {
@@ -1820,7 +1820,7 @@ export class BookingService {
         prisma.booking.count({
           where: {
             userId: user.id,
-            status: BookingStatus.PENDING,
+            status: { in: [BookingStatus.PENDING, BookingStatus.NEEDS_INFO] },
           },
         }),
         prisma.booking.count({
